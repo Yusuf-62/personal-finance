@@ -3,30 +3,31 @@
 import { FormEvent, useState } from "react";
 
 export default function LoginPage() {
-  const [username, setUsername] = useState("");
-  const [password, setPassword] = useState("");
+  const [email, setEmail] = useState("");
+  const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
+    setMessage("");
     setPending(true);
 
     try {
       const response = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username, password }),
+        body: JSON.stringify({ email }),
       });
-      const result = (await response.json()) as { error?: string };
+      const result = (await response.json()) as { error?: string; message?: string };
 
       if (!response.ok) {
-        setError(result.error ?? "Login gagal. Coba lagi.");
+        setError(result.error ?? "Tidak dapat mengirim tautan masuk. Coba lagi.");
         return;
       }
 
-      window.location.replace("/");
+      setMessage(result.message ?? "Periksa inbox email untuk tautan masuk.");
     } catch {
       setError("Tidak dapat menghubungi server. Periksa koneksi lalu coba lagi.");
     } finally {
@@ -39,33 +40,25 @@ export default function LoginPage() {
       <section className="login-card">
         <div className="login-brand"><span className="brand-mark">my</span><span>finance</span></div>
         <p className="eyebrow">PERSONAL FINANCE</p>
-        <h1>Selamat datang kembali</h1>
-        <p className="muted">Masuk untuk melihat ringkasan keuanganmu.</p>
+        <h1>Masuk dengan email</h1>
+        <p className="muted">Kami akan mengirim tautan masuk sekali pakai ke inbox Anda.</p>
         <form className="login-form" onSubmit={submit}>
-          <label className="field-label" htmlFor="username">ID pengguna</label>
+          <label className="field-label" htmlFor="email">Alamat email</label>
           <input
             className="form-input"
-            id="username"
-            name="username"
-            autoComplete="username"
-            value={username}
-            onChange={(event) => setUsername(event.target.value)}
+            id="email"
+            name="email"
+            type="email"
+            inputMode="email"
+            autoComplete="email"
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
             required
           />
-          <label className="field-label" htmlFor="password">Password</label>
-          <input
-            className="form-input"
-            id="password"
-            name="password"
-            type="password"
-            autoComplete="current-password"
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            required
-          />
+          {message && <p className="muted" role="status">{message}</p>}
           {error && <p className="login-error" role="alert">{error}</p>}
           <button className="primary-button login-submit" type="submit" disabled={pending}>
-            {pending ? "Memeriksa..." : "Masuk"}
+            {pending ? "Mengirim tautan..." : "Kirim tautan masuk"}
           </button>
         </form>
       </section>
