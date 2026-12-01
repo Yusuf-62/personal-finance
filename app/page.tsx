@@ -1,109 +1,132 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import {
-  ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Bell, CalendarDays,
-  ChartNoAxesCombined, ChevronDown, CircleHelp, CreditCard, Ellipsis,
-  House, Landmark, Plus, Search, Settings, ShoppingBag,
-  PiggyBank, Wallet, X, Utensils, Car, Receipt, Wifi, BriefcaseBusiness
-} from "lucide-react";
+import { FormEvent, useEffect, useMemo, useState } from "react";
+import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, CalendarDays, House, Landmark, PiggyBank, Plus, Search, Wallet, X, Trash2 } from "lucide-react";
 
-type Tx = { id:number; title:string; category:string; date:string; amount:number; type:"income"|"expense"|"allocation"; icon:"salary"|"food"|"shopping"|"transport"|"bill"|"saving" };
-const initialTransactions:Tx[] = [
-  {id:1,title:"Gaji bulanan",category:"Gaji",date:"2026-12-01",amount:7500000,type:"income",icon:"salary"},
-  {id:2,title:"Alokasi tabungan",category:"Tabungan",date:"2026-12-02",amount:1000000,type:"allocation",icon:"saving"},
-  {id:3,title:"Makan siang",category:"Makanan",date:"2 Des 2026",amount:35000,type:"expense",icon:"food"},
-  {id:4,title:"Belanja kebutuhan",category:"Belanja",date:"2026-12-03",amount:250000,type:"expense",icon:"shopping"},
-  {id:5,title:"Internet bulanan",category:"Tagihan",date:"3 Des 2026",amount:250000,type:"expense",icon:"bill"},
+type Transaction = { id: string; title: string; category: string; date: string; amount: number; type: "income" | "expense"; accountId: string };
+type Account = { id: string; name: string; type: string; openingBalance: number; date: string };
+type Allocation = { id: string; name: string; amount: number; date: string; targetDate: string; type: "mine" | "planned"; note: string };
+type Section = "Home" | "Transaksi" | "Alokasi" | "Rekening";
+const nav: {label:Section; icon:typeof House}[] = [
+  { label: "Home", icon: House },
+  { label: "Transaksi", icon: ArrowLeftRight },
+  { label: "Alokasi", icon: PiggyBank },
+  { label: "Rekening", icon: Landmark },
 ];
-const money = (n:number) => new Intl.NumberFormat("id-ID",{style:"currency",currency:"IDR",maximumFractionDigits:0}).format(n);
-const localDateISO = (date = new Date()) => {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-};
-const formatDate = (value:string) => new Intl.DateTimeFormat("id-ID", {
-  day: "numeric", month: "short", year: "numeric",
-}).format(new Date(`${value}T12:00:00`));
-const formatMonth = (value:string) => {
-  if (!/^\\d{4}-\\d{2}$/.test(value)) return value;
-  return new Intl.DateTimeFormat("id-ID", { month: "long", year: "numeric" })
-    .format(new Date(`${value}-15T12:00:00`));
-};
-const navItems = [
-  {label:"Home",icon:House},
-  {label:"Transaksi",icon:ArrowLeftRight},
-  {label:"Alokasi",icon:PiggyBank},
-  {label:"Rekening",icon:Landmark},
-  {label:"Laporan",icon:ChartNoAxesCombined},
+const money = (n:number) => new Intl.NumberFormat("id-ID", {style:"currency",currency:"IDR",maximumFractionDigits:0}).format(n);
+const isoDate = (d=new Date()) => { const x=new Date(d.getTime()-d.getTimezoneOffset()*60000); return x.toISOString().slice(0,10); };
+const formatDate = (v:string) => new Intl.DateTimeFormat("id-ID",{day:"numeric",month:"short",year:"numeric"}).format(new Date(v+"T12:00:00"));
+const monthStart = () => isoDate(new Date(new Date().getFullYear(),new Date().getMonth(),1));
+
+const initialAccounts:Account[] = [
+  {id:"bank-utama",name:"Bank utama",type:"Bank",openingBalance:8500000,date:isoDate()},
+  {id:"ewallet",name:"E-Wallet",type:"Dompet digital",openingBalance:2500000,date:isoDate()},
+  {id:"tunai",name:"Uang tunai",type:"Tunai",openingBalance:1500000,date:isoDate()},
 ];
+const initialTransactions:Transaction[] = [
+  {id:"tx1",title:"Gaji bulanan",category:"Gaji",date:isoDate(),amount:7500000,type:"income",accountId:"bank-utama"},
+  {id:"tx2",title:"Makan siang",category:"Makanan",date:isoDate(),amount:35000,type:"expense",accountId:"ewallet"},
+  {id:"tx3",title:"Belanja kebutuhan",category:"Belanja",date:isoDate(),amount:250000,type:"expense",accountId:"bank-utama"},
+];
+const initialAllocations:Allocation[] = [
+  {id:"al1",name:"Tabungan",amount:1000000,date:isoDate(),targetDate:"",type:"mine",note:""},
+  {id:"al2",name:"Dana darurat",amount:2000000,date:isoDate(),targetDate:"",type:"planned",note:"Target dana darurat"},
+];
+
+function readStore<T>(key:string, fallback:T):T { try { const value=localStorage.getItem(key); return value ? JSON.parse(value) as T : fallback; } catch { return fallback; } }
 
 export default function HomePage() {
-  const [transactions,setTransactions] = useState(initialTransactions);
-  const [active,setActive] = useState("Home");
-  const [showForm,setShowForm] = useState(false);
-  const [kind,setKind] = useState<"income"|"expense"|"allocation">("expense");
-  const [category,setCategory] = useState("Makanan");
-  const [other,setOther] = useState("");
-  const [amount,setAmount] = useState("");
-  const [note,setNote] = useState("");
-  const [query,setQuery] = useState("");
-  const [selectedMonth,setSelectedMonth] = useState(()=>localDateISO().slice(0,7));
-  const monthlyTransactions = useMemo(
-    ()=>transactions.filter(t=>t.date.slice(0,7)===selectedMonth),
-    [transactions,selectedMonth]
-  );
-  const filtered = useMemo(
-    ()=>monthlyTransactions.filter(t=>(t.title+" "+t.category).toLowerCase().includes(query.toLowerCase())),
-    [monthlyTransactions,query]
-  );
-  const addTransaction = () => {
-    const value = Number(amount);
-    if (!Number.isSafeInteger(value) || value <= 0) return;
-    const cat = category === "Other" ? other.trim() : category;
-    if (!cat) return;
-    setTransactions(prev=>[{id:Date.now(),title:note.trim() || cat,category:cat,date:localDateISO(),amount:value,type:kind,icon:kind==="income"?"salary":kind==="allocation"?"saving":"food"},...prev]);
-    setAmount(""); setNote(""); setOther(""); setCategory("Makanan"); setShowForm(false);
-  };
-  const totalIncome = monthlyTransactions.filter(t=>t.type==="income").reduce((s,t)=>s+t.amount,0);
-  const totalExpense = monthlyTransactions.filter(t=>t.type==="expense").reduce((s,t)=>s+t.amount,0);
-  const iconFor = (name:Tx["icon"]) => {
-    const props={size:18,strokeWidth:1.8};
-    if(name==="salary") return <BriefcaseBusiness {...props}/>;
-    if(name==="food") return <Utensils {...props}/>;
-    if(name==="shopping") return <ShoppingBag {...props}/>;
-    if(name==="transport") return <Car {...props}/>;
-    if(name==="bill") return <Wifi {...props}/>;
-    return <PiggyBank {...props}/>;
-  };
-  return (
-    <main className="app-shell">
-      <aside className="sidebar">
-        <div className="brand"><span className="brand-mark"><Wallet size={20}/></span><span>my<span className="brand-accent">finance</span></span></div>
-        <div className="side-label">MENU UTAMA</div>
-        <nav>{navItems.map(item=><button key={item.label} className={active===item.label?"nav-item active":"nav-item"} onClick={()=>setActive(item.label)}><item.icon size={18}/><span>{item.label}</span></button>)}</nav>
-        <div className="sidebar-bottom"><button className="nav-item" onClick={()=>setActive("Pengaturan")}><Settings size={18}/>Pengaturan</button><div className="profile"><div className="avatar">Y</div><div><strong>Personal</strong><small>Keuangan saya</small></div><Ellipsis size={18}/></div></div>
-      </aside>
-      <section className="main-area">
-        <header className="topbar"><div className="mobile-brand"><Wallet size={20}/> my<span className="brand-accent">finance</span></div><div className="breadcrumb">Workspace <span>/</span> <strong>{active}</strong></div><div className="top-actions"><button className="icon-button" aria-label="Bantuan"><CircleHelp size={18}/></button><button className="icon-button" aria-label="Notifikasi"><Bell size={18}/></button><label className="date-pill month-picker"><CalendarDays size={15}/><span>{formatMonth(selectedMonth)}</span><input aria-label="Pilih periode bulan" type="month" value={selectedMonth} onChange={e=>setSelectedMonth(e.target.value)}/></label></div><form className="logout-form" action="/api/auth/logout" method="post"><button className="text-button logout-button" type="submit">Keluar</button></form></header>
-        <div className="content">
-          <div className="page-heading"><div><p className="eyebrow">PERSONAL FINANCE</p><h1>{active==="Home"?"Ringkasan Keuangan":active}</h1><p className="muted">Pantau dan kelola seluruh uangmu dalam satu tempat.</p></div><button className="primary-button" onClick={()=>setShowForm(true)}><Plus size={17}/> Tambah Transaksi</button></div>
-          <section className="balance-card"><div><p className="card-kicker">TOTAL UANG SAYA</p><h2>{money(12500000)}</h2><p className="balance-caption"><span className="status-dot"/> Semua rekening dan alokasi</p></div><div className="balance-icon"><Wallet size={28}/></div><div className="balance-foot"><span>Ringkasan posisi keuangan</span><span className="balance-period">SALDO KESELURUHAN</span></div></section>
-          <section className="allocation-grid">
-            <article className="allocation-card green"><div className="allocation-top"><span className="allocation-icon"><PiggyBank size={19}/></span><span className="allocation-label">Uang Tabungan</span><span className="allocation-more"><Ellipsis size={17}/></span></div><strong>{money(5000000)}</strong><small>40% dari total uang</small><div className="progress"><i style={{width:"40%"}}/></div></article>
-            <article className="allocation-card yellow"><div className="allocation-top"><span className="allocation-icon"><Wallet size={19}/></span><span className="allocation-label">Bisa Digunakan</span><span className="allocation-more"><Ellipsis size={17}/></span></div><strong>{money(4500000)}</strong><small>36% dari total uang</small><div className="progress"><i style={{width:"36%"}}/></div></article>
-            <article className="allocation-card purple"><div className="allocation-top"><span className="allocation-icon"><CalendarDays size={19}/></span><span className="allocation-label">Uang Terencana</span><span className="allocation-more"><Ellipsis size={17}/></span></div><strong>{money(2000000)}</strong><small>16% dari total uang</small><div className="progress"><i style={{width:"16%"}}/></div></article>
-            <article className="allocation-card red"><div className="allocation-top"><span className="allocation-icon"><Receipt size={19}/></span><span className="allocation-label">Tagihan / Cicilan</span><span className="allocation-more"><Ellipsis size={17}/></span></div><strong>{money(1000000)}</strong><small>8% dari total uang</small><div className="progress"><i style={{width:"8%"}}/></div></article>
-          </section>
-          <section className="lower-grid">
-            <article className="panel transactions-panel"><div className="panel-heading"><div><h3>Riwayat Transaksi</h3><p className="muted">Aktivitas keuangan terbaru</p></div><button className="text-button" onClick={()=>setActive("Transaksi")}>Lihat semua <ArrowUpRight size={15}/></button></div><div className="transaction-tools"><div className="search-box"><Search size={16}/><input aria-label="Cari transaksi" placeholder="Cari transaksi..." value={query} onChange={e=>setQuery(e.target.value)}/></div><button className="filter-button">Semua <ChevronDown size={14}/></button></div><div className="transaction-list">{filtered.map(t=><div className="transaction-row" key={t.id}><div className={"transaction-icon "+t.type}>{iconFor(t.icon)}</div><div className="transaction-info"><strong>{t.title}</strong><small>{t.category} · {formatDate(t.date)}</small></div><div className={"transaction-amount "+t.type}>{t.type==="income"?"+":t.type==="expense"?"−":""}{money(t.amount)}</div></div>)}{filtered.length===0&&<div className="empty-state">Tidak ada transaksi yang cocok.</div>}</div><div className="transaction-summary"><span>{monthlyTransactions.length} transaksi · {formatMonth(selectedMonth)}</span><span>Masuk {money(totalIncome)} · Keluar {money(totalExpense)}</span></div></article>
-            <article className="panel accounts-panel"><div className="panel-heading"><div><h3>Rekening Saya</h3><p className="muted">Sumber penyimpanan uang</p></div><button className="icon-button"><Ellipsis size={18}/></button></div><div className="account-row"><div className="account-icon bank"><Landmark size={19}/></div><div className="transaction-info"><strong>Bank utama</strong><small>Rekening bank</small></div><strong>{money(8500000)}</strong></div><div className="account-row"><div className="account-icon ewallet"><CreditCard size={19}/></div><div className="transaction-info"><strong>E-Wallet</strong><small>Dompet digital</small></div><strong>{money(2500000)}</strong></div><div className="account-row"><div className="account-icon cash"><Wallet size={19}/></div><div className="transaction-info"><strong>Uang tunai</strong><small>Cash</small></div><strong>{money(1500000)}</strong></div><button className="secondary-button" onClick={()=>setActive("Rekening")}><Plus size={16}/> Kelola rekening</button></article>
-          </section>
+  const [active,setActive]=useState<Section>("Home");
+  const [transactions,setTransactions]=useState(initialTransactions);
+  const [accounts,setAccounts]=useState(initialAccounts);
+  const [allocations,setAllocations]=useState(initialAllocations);
+  const [ready,setReady]=useState(false);
+  const [from,setFrom]=useState(monthStart());
+  const [to,setTo]=useState(isoDate());
+  const [search,setSearch]=useState("");
+  const [modal,setModal]=useState<"transaction"|"allocation"|"account"|null>(null);
+  const [title,setTitle]=useState(""); const [category,setCategory]=useState(""); const [amount,setAmount]=useState("");
+  const [date,setDate]=useState(isoDate()); const [kind,setKind]=useState<"income"|"expense">("expense");
+  const [accountId,setAccountId]=useState(initialAccounts[0].id);
+  const [allocationType,setAllocationType]=useState<"mine"|"planned">("mine"); const [targetDate,setTargetDate]=useState(""); const [note,setNote]=useState("");
+  const [accountType,setAccountType]=useState("Bank");
+
+  useEffect(()=>{setTransactions(readStore("finance.transactions",initialTransactions));setAccounts(readStore("finance.accounts",initialAccounts));setAllocations(readStore("finance.allocations",initialAllocations));setReady(true);},[]);
+  useEffect(()=>{if(!ready)return;localStorage.setItem("finance.transactions",JSON.stringify(transactions));localStorage.setItem("finance.accounts",JSON.stringify(accounts));localStorage.setItem("finance.allocations",JSON.stringify(allocations));},[ready,transactions,accounts,allocations]);
+
+  const inRange=(d:string)=>d>=from&&d<=to;
+  const filteredTransactions=useMemo(()=>transactions.filter(t=>inRange(t.date)&&(t.title+" "+t.category).toLowerCase().includes(search.toLowerCase())),[transactions,from,to,search]);
+  const filteredAllocations=useMemo(()=>allocations.filter(a=>inRange(a.date)),[allocations,from,to]);
+  const income=filteredTransactions.filter(t=>t.type==="income").reduce((s,t)=>s+t.amount,0);
+  const expense=filteredTransactions.filter(t=>t.type==="expense").reduce((s,t)=>s+t.amount,0);
+  const actualAllocation=filteredAllocations.filter(a=>a.type==="mine").reduce((s,a)=>s+a.amount,0);
+  const plannedAllocation=filteredAllocations.filter(a=>a.type==="planned").reduce((s,a)=>s+a.amount,0);
+  const balanceAt=(acc:Account,end:string)=>acc.date<=end?acc.openingBalance+transactions.filter(t=>t.accountId===acc.id&&t.date<=end).reduce((s,t)=>s+(t.type==="income"?t.amount:-t.amount),0):0;
+  const totalBalance=accounts.reduce((s,a)=>s+balanceAt(a,to),0);
+  const accountName=(id:string)=>accounts.find(a=>a.id===id)?.name??"Rekening dihapus";
+
+  function submit(event:FormEvent<HTMLFormElement>) {
+    event.preventDefault();const value=Number(amount);if(!title.trim()||!Number.isSafeInteger(value)||value<=0)return;
+    const id=crypto.randomUUID();
+    if(modal==="transaction")setTransactions(p=>[{id,title:title.trim(),category:category.trim()||"Lainnya",date,amount:value,type:kind,accountId},...p]);
+    if(modal==="allocation")setAllocations(p=>[{id,name:title.trim(),amount:value,date,targetDate,type:allocationType,note:note.trim()},...p]);
+    if(modal==="account")setAccounts(p=>[{id,name:title.trim(),type:accountType,openingBalance:value,date},...p]);
+    setTitle("");setCategory("");setAmount("");setDate(isoDate());setTargetDate("");setNote("");setModal(null);
+  }
+  const removeTransaction=(id:string)=>setTransactions(p=>p.filter(x=>x.id!==id));
+  const removeAllocation=(id:string)=>setAllocations(p=>p.filter(x=>x.id!==id));
+  const removeAccount=(id:string)=>{if(transactions.some(t=>t.accountId===id))return;setAccounts(p=>p.filter(x=>x.id!==id));};
+
+  const heading=active==="Home"?"Ringkasan keuangan":active;
+  return <main className="app-shell">
+    <aside className="sidebar">
+      <div className="brand"><span className="brand-mark"><Wallet size={20}/></span><span>my<span className="brand-accent">finance</span></span></div>
+      <div className="side-label">MENU UTAMA</div>
+      <nav>{nav.map(item=><button key={item.label} className={active===item.label?"nav-item active":"nav-item"} onClick={()=>setActive(item.label)}><item.icon size={18}/><span>{item.label}</span></button>)}</nav>
+      <div className="sidebar-bottom"><form className="logout-form" action="/api/auth/logout" method="post"><button className="text-button logout-button" type="submit">Keluar</button></form><div className="profile"><div className="avatar">Y</div><div><strong>Personal</strong><small>Keuangan saya</small></div></div></div>
+    </aside>
+    <section className="main-area">
+      <header className="topbar"><div className="mobile-brand"><Wallet size={20}/> my<span className="brand-accent">finance</span></div><div className="breadcrumb">Workspace <span>/</span> <strong>{active}</strong></div><div className="top-actions">
+        <label className="date-pill"><CalendarDays size={15}/><span>Dari</span><input aria-label="Tanggal mulai" type="date" value={from} max={to} onChange={e=>setFrom(e.target.value)}/></label>
+        <label className="date-pill"><span>Sampai</span><input aria-label="Tanggal akhir" type="date" value={to} min={from} onChange={e=>setTo(e.target.value)}/></label>
+      </div></header>
+      <div className="content">
+        <div className="page-heading"><div><p className="eyebrow">PERSONAL FINANCE</p><h1>{heading}</h1><p className="muted">Periode {formatDate(from)} – {formatDate(to)}</p></div>
+          {active!=="Home"&&<button className="primary-button" onClick={()=>setModal(active==="Transaksi"?"transaction":active==="Alokasi"?"allocation":"account")}><Plus size={17}/> Tambah {active==="Transaksi"?"transaksi":active==="Alokasi"?"alokasi":"rekening"}</button>}
         </div>
-      </section>
-      <nav className="mobile-nav">{navItems.slice(0,5).map(item=><button key={item.label} className={active===item.label?"mobile-nav-item active":"mobile-nav-item"} onClick={()=>setActive(item.label)}><item.icon size={19}/><span>{item.label}</span></button>)}</nav>
-      {showForm&&<div className="modal-backdrop" onClick={()=>setShowForm(false)}><section className="modal" onClick={e=>e.stopPropagation()}><div className="modal-heading"><div><p className="eyebrow">CATAT KEUANGAN</p><h2>Tambah Transaksi</h2></div><button className="icon-button" onClick={()=>setShowForm(false)} aria-label="Tutup"><X size={19}/></button></div><div className="type-tabs"><button className={kind==="expense"?"selected":""} onClick={()=>{setKind("expense");setCategory("Makanan")}}><ArrowUpRight size={16}/> Pengeluaran</button><button className={kind==="income"?"selected":""} onClick={()=>{setKind("income");setCategory("Gaji")}}><ArrowDownLeft size={16}/> Pemasukan</button><button className={kind==="allocation"?"selected":""} onClick={()=>{setKind("allocation");setCategory("Tabungan")}}><ArrowLeftRight size={16}/> Alokasi</button></div><label className="field-label">Kategori</label><div className="category-grid">{(kind==="expense"?["Makanan","Transportasi","Belanja","Tagihan","Hiburan","Kesehatan","Other"]:kind==="income"?["Gaji","Bonus","Freelance","Hadiah","Investasi","Other"]:["Tabungan","Dana Darurat","Investasi","Dana Tujuan","Other"]).map(c=><button key={c} className={category===c?"category-chip selected": "category-chip"} onClick={()=>setCategory(c)}>{c}</button>)}</div>{category==="Other"&&<label className="field-label">Kategori lainnya<input className="form-input" value={other} onChange={e=>setOther(e.target.value)} placeholder="Masukkan nama kategori"/></label>}<label className="field-label">Nominal (IDR)<input className="form-input amount-input" inputMode="numeric" value={amount} onChange={e=>setAmount(e.target.value.replace(/[^0-9]/g,""))} placeholder="Contoh: 50000"/></label><label className="field-label">Catatan (opsional)<input className="form-input" value={note} onChange={e=>setNote(e.target.value)} placeholder="Keterangan transaksi"/></label><div className="modal-actions"><button className="secondary-button" onClick={()=>setShowForm(false)}>Batal</button><button className="primary-button" onClick={addTransaction} disabled={!amount||Number(amount)<=0||(category==="Other"&&!other.trim())}>Simpan transaksi</button></div></section></div>}
-    </main>
-  );
+
+        {active==="Home"&&<><section className="balance-card"><div><p className="card-kicker">TOTAL UANG SAYA</p><h2>{money(totalBalance)}</h2><p className="balance-caption">Saldo rekening per {formatDate(to)}</p></div><div className="balance-foot"><span>Masuk {money(income)} · Keluar {money(expense)}</span><span className="balance-period">PERIODE TERPILIH</span></div></section>
+          <section className="allocation-grid">
+            <article className="allocation-card green"><span className="allocation-label">Pemasukan</span><strong>{money(income)}</strong><small>Dalam periode</small></article>
+            <article className="allocation-card red"><span className="allocation-label">Pengeluaran</span><strong>{money(expense)}</strong><small>Dalam periode</small></article>
+            <article className="allocation-card purple"><span className="allocation-label">Alokasi saya</span><strong>{money(actualAllocation)}</strong><small>Dalam periode</small></article>
+            <article className="allocation-card yellow"><span className="allocation-label">Rencana alokasi</span><strong>{money(plannedAllocation)}</strong><small>Dalam periode</small></article>
+          </section>
+          <section className="lower-grid"><article className="panel"><PanelHeader title="Transaksi terbaru" onClick={()=>setActive("Transaksi")}/><TransactionList items={filteredTransactions.slice(0,5)} accountName={accountName} onDelete={removeTransaction}/></article><article className="panel"><PanelHeader title="Rekening saya" onClick={()=>setActive("Rekening")}/>{accounts.map(a=><div className="account-row" key={a.id}><div className="account-icon bank"><Landmark size={19}/></div><div className="transaction-info"><strong>{a.name}</strong><small>{a.type}</small></div><strong>{money(balanceAt(a,to))}</strong></div>)}</article></section>
+        </>}
+
+        {active==="Transaksi"&&<section className="panel"><div className="transaction-tools"><div className="search-box"><Search size={16}/><input aria-label="Cari transaksi" placeholder="Cari transaksi..." value={search} onChange={e=>setSearch(e.target.value)}/></div></div><TransactionList items={filteredTransactions} accountName={accountName} onDelete={removeTransaction}/><div className="transaction-summary">{filteredTransactions.length} transaksi · Masuk {money(income)} · Keluar {money(expense)}</div></section>}
+
+        {active==="Alokasi"&&<section className="panel"><div className="panel-heading"><div><h3>Alokasi saya & rencana</h3><p className="muted">Catat alokasi yang sudah dibuat dan rencana berikutnya.</p></div></div><div className="allocation-grid two"><article className="allocation-card purple"><span className="allocation-label">Sudah dialokasikan</span><strong>{money(actualAllocation)}</strong></article><article className="allocation-card yellow"><span className="allocation-label">Rencana</span><strong>{money(plannedAllocation)}</strong></article></div>{filteredAllocations.map(a=><div className="transaction-row" key={a.id}><div className={"transaction-icon "+(a.type==="mine"?"allocation":"income")}><PiggyBank size={18}/></div><div className="transaction-info"><strong>{a.name}{a.type==="planned"?" · Rencana":""}</strong><small>{formatDate(a.date)}{a.targetDate?" · Target "+formatDate(a.targetDate):""}{a.note?" · "+a.note:""}</small></div><div className="transaction-amount allocation">{money(a.amount)}</div><button className="icon-button compact" aria-label={"Hapus alokasi "+a.name} onClick={()=>removeAllocation(a.id)}><Trash2 size={15}/></button></div>)}</section>}
+
+        {active==="Rekening"&&<section className="panel"><div className="panel-heading"><div><h3>Uang saya</h3><p className="muted">Saldo dihitung dari saldo awal dan transaksi rekening.</p></div></div>{accounts.filter(a=>a.date<=to).map(a=><div className="account-row" key={a.id}><div className="account-icon bank"><Landmark size={19}/></div><div className="transaction-info"><strong>{a.name}</strong><small>{a.type} · Dibuat {formatDate(a.date)}</small></div><strong>{money(balanceAt(a,to))}</strong>{!transactions.some(t=>t.accountId===a.id)&&<button className="icon-button compact" aria-label={"Hapus rekening "+a.name} onClick={()=>removeAccount(a.id)}><Trash2 size={15}/></button>}</div>)}{accounts.length===0&&<div className="empty-state">Belum ada rekening. Tambahkan uang/rekening pertama Anda.</div>}</section>}
+      </div>
+    </section>
+    <nav className="mobile-nav">{nav.map(item=><button key={item.label} className={active===item.label?"mobile-nav-item active":"mobile-nav-item"} onClick={()=>setActive(item.label)}><item.icon size={19}/><span>{item.label}</span></button>)}</nav>
+
+    {modal&&<div className="modal-backdrop" onClick={()=>setModal(null)}><section className="modal" onClick={e=>e.stopPropagation()}><div className="modal-heading"><div><p className="eyebrow">CATAT KEUANGAN</p><h2>{modal==="transaction"?"Tambah transaksi":modal==="allocation"?"Tambah alokasi":"Tambah rekening / uang"}</h2></div><button className="icon-button" onClick={()=>setModal(null)} aria-label="Tutup"><X size={19}/></button></div>
+      <form onSubmit={submit}>
+        {modal==="transaction"&&<><label className="field-label">Jenis transaksi<select className="form-input" value={kind} onChange={e=>setKind(e.target.value as "income"|"expense")}><option value="expense">Pengeluaran</option><option value="income">Pemasukan</option></select></label><label className="field-label">Rekening<select className="form-input" value={accountId} onChange={e=>setAccountId(e.target.value)}>{accounts.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select></label><label className="field-label">Kategori<input className="form-input" value={category} onChange={e=>setCategory(e.target.value)} placeholder="Contoh: Makanan"/></label></>}
+        {modal==="allocation"&&<><label className="field-label">Jenis alokasi<select className="form-input" value={allocationType} onChange={e=>setAllocationType(e.target.value as "mine"|"planned")}><option value="mine">Alokasi saya</option><option value="planned">Rencana</option></select></label><label className="field-label">Tanggal target (opsional)<input className="form-input" type="date" value={targetDate} onChange={e=>setTargetDate(e.target.value)}/></label><label className="field-label">Catatan<input className="form-input" value={note} onChange={e=>setNote(e.target.value)} placeholder="Tujuan alokasi"/></label></>}
+        {modal==="account"&&<label className="field-label">Jenis rekening<select className="form-input" value={accountType} onChange={e=>setAccountType(e.target.value)}><option>Bank</option><option>Dompet digital</option><option>Tunai</option><option>Lainnya</option></select></label>}
+        <label className="field-label">{modal==="account"?"Nama rekening":modal==="allocation"?"Nama alokasi":"Keterangan"}<input className="form-input" value={title} onChange={e=>setTitle(e.target.value)} required placeholder="Masukkan nama"/></label>
+        <label className="field-label">{modal==="account"?"Saldo awal":"Nominal"} (IDR)<input className="form-input amount-input" inputMode="numeric" value={amount} onChange={e=>setAmount(e.target.value.replace(/[^0-9]/g,""))} required placeholder="Contoh: 50000"/></label>
+        <label className="field-label">Tanggal<input className="form-input" type="date" value={date} onChange={e=>setDate(e.target.value)} required/></label>
+        <div className="modal-actions"><button type="button" className="secondary-button" onClick={()=>setModal(null)}>Batal</button><button type="submit" className="primary-button" disabled={!title.trim()||!amount||Number(amount)<=0}>Simpan</button></div>
+      </form>
+    </section></div>}
+  </main>;
 }
+
+function PanelHeader({title,onClick}:{title:string;onClick:()=>void}) { return <div className="panel-heading"><div><h3>{title}</h3></div><button className="text-button" onClick={onClick}>Lihat semua <ArrowUpRight size={15}/></button></div>; }
+function TransactionList({items,accountName,onDelete}:{items:Transaction[];accountName:(id:string)=>string;onDelete:(id:string)=>void}) { return <div className="transaction-list">{items.map(t=><div className="transaction-row" key={t.id}><div className={"transaction-icon "+t.type}>{t.type==="income"?<ArrowDownLeft size={18}/>:<ArrowUpRight size={18}/>}</div><div className="transaction-info"><strong>{t.title}</strong><small>{t.category} · {accountName(t.accountId)} · {formatDate(t.date)}</small></div><div className={"transaction-amount "+t.type}>{t.type==="income"?"+":"−"}{money(t.amount)}</div><button className="icon-button compact" aria-label={"Hapus transaksi "+t.title} onClick={()=>onDelete(t.id)}><Trash2 size={15}/></button></div>)}{items.length===0&&<div className="empty-state">Tidak ada data pada periode ini.</div>}</div>; }
