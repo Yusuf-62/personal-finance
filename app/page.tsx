@@ -1,7 +1,8 @@
 "use client";
 
+import Image from "next/image";
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
-import { AlertCircle, ArrowDownLeft, ArrowLeftRight, ArrowUpRight, CalendarDays, CheckCircle2, ChevronDown, Eye, EyeOff, House, Landmark, PiggyBank, Plus, Search, Wallet, X, Trash2 } from "lucide-react";
+import { AlertCircle, ArrowDownLeft, ArrowLeftRight, ArrowUpRight, CalendarDays, CheckCircle2, ChevronDown, Eye, EyeOff, House, Landmark, PiggyBank, Plus, Search, X, Trash2 } from "lucide-react";
 
 type Transaction = { id: string; title: string; category: string; date: string; amount: number; type: "income" | "expense"; accountId: string };
 type Account = { id: string; name: string; type: string; openingBalance: number; date: string };
@@ -96,13 +97,13 @@ export default function HomePage() {
   const heading=active==="Home"?"Ringkasan keuangan":active;
   return <main className="app-shell">
     <aside className="sidebar">
-      <div className="brand"><span className="brand-mark"><Wallet size={20}/></span><span>my<span className="brand-accent">finance</span></span></div>
+      <div className="brand"><Image className="app-logo-image" src="/icons/finance-app.svg" alt="" width={36} height={36} unoptimized/><span>my<span className="brand-accent">finance</span></span></div>
       <div className="side-label">MENU UTAMA</div>
       <nav>{nav.map(item=><button key={item.label} className={active===item.label?"nav-item active":"nav-item"} onClick={()=>setActive(item.label)}><item.icon size={18}/><span>{item.label}</span></button>)}</nav>
       <div className="sidebar-bottom"><form className="logout-form" action="/api/auth/logout" method="post"><button className="text-button logout-button" type="submit">Keluar</button></form><div className="profile"><div className="avatar">Y</div><div><strong>Personal</strong><small>Keuangan saya</small></div></div></div>
     </aside>
     <section className="main-area">
-      <header className="topbar"><div className="mobile-brand"><Wallet size={20}/> my<span className="brand-accent">finance</span></div><div className="breadcrumb">Workspace <span>/</span> <strong>{active}</strong></div><div className="top-actions">
+      <header className="topbar"><div className="mobile-brand"><Image className="app-logo-image" src="/icons/finance-app.svg" alt="" width={28} height={28} unoptimized/> my<span className="brand-accent">finance</span></div><div className="breadcrumb">Workspace <span>/</span> <strong>{active}</strong></div><div className="top-actions">
         <label className="date-pill month-filter"><CalendarDays size={16}/><span>Bulan</span><select aria-label="Pilih bulan" value={selectedMonth} onChange={event=>setSelectedMonth(event.target.value)}>{monthOptions.map(month=><option key={month.value} value={month.value}>{month.label}</option>)}</select><ChevronDown size={14}/></label>
       </div></header>
       <div className="content">
