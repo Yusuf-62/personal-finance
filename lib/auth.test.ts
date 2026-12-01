@@ -1,15 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { isAllowedUsername } from "./auth";
+import { isAllowedEmail } from "./auth";
 
-describe("isAllowedUsername", () => {
-  it("accepts only the configured username", () => {
-    expect(isAllowedUsername("yusu62", "yusu62")).toBe(true);
-    expect(isAllowedUsername("Yusu62", "yusu62")).toBe(false);
-    expect(isAllowedUsername("another-user", "yusu62")).toBe(false);
+describe("isAllowedEmail", () => {
+  it("accepts only the configured email, case-insensitively", () => {
+    expect(isAllowedEmail("user@example.com", "user@example.com")).toBe(true);
+    expect(isAllowedEmail(" USER@example.com ", "user@example.com")).toBe(true);
+    expect(isAllowedEmail("other@example.com", "user@example.com")).toBe(false);
   });
 
   it("rejects missing configuration and non-string input", () => {
-    expect(isAllowedUsername("yusu62", undefined)).toBe(false);
-    expect(isAllowedUsername(null, "yusu62")).toBe(false);
+    expect(isAllowedEmail("user@example.com", undefined)).toBe(false);
+    expect(isAllowedEmail(null, "user@example.com")).toBe(false);
   });
 });
