@@ -14,8 +14,8 @@ const nav: {label:Section; icon:typeof House}[] = [
   { label: "Rekening", icon: Landmark },
 ];
 const money = (n:number) => new Intl.NumberFormat("id-ID", {style:"currency",currency:"IDR",maximumFractionDigits:0}).format(n);
-const formatAmountInput = (value:string) => { const digits=value.replace(/\\D/g,""); return digits ? Number(digits).toLocaleString("id-ID") : ""; };
-const parseAmountInput = (value:string) => Number(value.replace(/\\D/g,""));
+const formatAmountInput = (value:string) => { const digits=value.replace(/\D/g,""); return digits ? Number(digits).toLocaleString("id-ID") : ""; };
+const parseAmountInput = (value:string) => Number(value.replace(/\D/g,""));
 const isoDate = (d=new Date()) => { const x=new Date(d.getTime()-d.getTimezoneOffset()*60000); return x.toISOString().slice(0,10); };
 const formatDate = (v:string) => new Intl.DateTimeFormat("id-ID",{day:"numeric",month:"short",year:"numeric"}).format(new Date(v+"T12:00:00"));
 const monthStart = () => isoDate(new Date(new Date().getFullYear(),new Date().getMonth(),1));
