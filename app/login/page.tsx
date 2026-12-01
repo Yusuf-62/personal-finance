@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { FormEvent, useState } from "react";
 import { AlertCircle } from "lucide-react";
 
@@ -37,7 +38,7 @@ export default function LoginPage() {
   return (
     <main className="login-shell">
       <section className="login-card">
-        <div className="login-brand"><span className="brand-mark">my</span><span>finance</span></div>
+        <div className="login-brand"><Image className="login-app-icon" src="/icons/finance-app.svg" alt="" width={40} height={40} unoptimized/><span>my<span className="brand-accent">finance</span></span></div>
         <p className="eyebrow">PERSONAL FINANCE</p>
         <h1>Masuk dengan email</h1>
         <p className="muted">Masukkan alamat email akun Anda untuk membuka dashboard.</p>

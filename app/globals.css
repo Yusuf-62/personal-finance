@@ -31,3 +31,6 @@
 
 
 .month-filter{gap:9px;flex-shrink:0}.month-filter select{min-width:92px;border:0;background:transparent;color:#d4dbe5;font-size:11px;outline:0;color-scheme:dark;appearance:none;cursor:pointer}.month-filter option{background:#141a23;color:#f2f4f8}@media(max-width:720px){.top-actions{margin-left:auto}.month-filter{gap:6px;padding:8px 9px}.month-filter>span{display:none}.month-filter select{min-width:78px;font-size:10px}}
+
+
+.app-logo-image{display:block;flex-shrink:0;border-radius:11px}.brand>.app-logo-image{width:36px;height:36px}.mobile-brand .app-logo-image{width:28px;height:28px}.login-brand .login-app-icon{display:block;flex-shrink:0;border-radius:12px}.login-brand .brand-accent{color:var(--green)}@media(display-mode:standalone){.topbar{padding-top:env(safe-area-inset-top);height:calc(58px + env(safe-area-inset-top))}.mobile-nav{height:calc(67px + env(safe-area-inset-bottom));padding-bottom:max(7px,env(safe-area-inset-bottom))}.app-shell{min-height:100svh}}
