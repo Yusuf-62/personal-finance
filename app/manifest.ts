@@ -17,7 +17,13 @@ export default function manifest(): MetadataRoute.Manifest {
         src: "/icons/finance-app.svg",
         sizes: "any",
         type: "image/svg+xml",
-        purpose: "any maskable",
+        purpose: "any",
+      },
+      {
+        src: "/icons/finance-app.svg",
+        sizes: "any",
+        type: "image/svg+xml",
+        purpose: "maskable",
       },
       {
         src: "/apple-icon",
