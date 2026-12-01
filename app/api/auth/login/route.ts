@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { isAllowedUsername } from "@/lib/auth";
+import { isAllowedEmail } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 
 export async function POST(request: NextRequest) {
@@ -9,34 +9,41 @@ export async function POST(request: NextRequest) {
   }
 
   const body: unknown = await request.json().catch(() => null);
-  const username =
-    typeof body === "object" && body !== null && "username" in body
-      ? body.username
+  const candidate =
+    typeof body === "object" && body !== null && "email" in body
+      ? body.email
       : undefined;
-  const password =
-    typeof body === "object" && body !== null && "password" in body
-      ? body.password
-      : undefined;
-
-  if (!isAllowedUsername(username, process.env.AUTH_USERNAME)) {
-    return NextResponse.json({ error: "ID atau password salah." }, { status: 401 });
-  }
-
-  if (typeof password !== "string" || password.length === 0) {
-    return NextResponse.json({ error: "ID atau password salah." }, { status: 401 });
-  }
-
   const email = process.env.AUTH_EMAIL;
+
+  if (!isAllowedEmail(candidate, email)) {
+    return NextResponse.json(
+      { message: "Jika email terdaftar, tautan masuk akan dikirim ke inbox." },
+      { headers: { "Cache-Control": "no-store" } },
+    );
+  }
+
   if (!email) {
     return NextResponse.json({ error: "Login belum dikonfigurasi." }, { status: 503 });
   }
 
   const supabase = await createClient();
-  const { error } = await supabase.auth.signInWithPassword({ email, password });
+  const { error } = await supabase.auth.signInWithOtp({
+    email,
+    options: {
+      shouldCreateUser: false,
+      emailRedirectTo: new URL("/auth/callback", request.url).toString(),
+    },
+  });
 
   if (error) {
-    return NextResponse.json({ error: "ID atau password salah." }, { status: 401 });
+    return NextResponse.json(
+      { error: "Tautan masuk belum dapat dikirim. Coba lagi nanti." },
+      { status: 503, headers: { "Cache-Control": "no-store" } },
+    );
   }
 
-  return NextResponse.json({ ok: true }, { headers: { "Cache-Control": "no-store" } });
+  return NextResponse.json(
+    { message: "Jika email terdaftar, tautan masuk akan dikirim ke inbox." },
+    { headers: { "Cache-Control": "no-store" } },
+  );
 }
