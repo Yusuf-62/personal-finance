@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import {
   ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Bell, CalendarDays,
   ChartNoAxesCombined, ChevronDown, CircleHelp, CreditCard, Ellipsis,
-  House, Landmark, Menu, Plus, Search, Settings, ShoppingBag,
+  House, Landmark, Plus, Search, Settings, ShoppingBag,
   PiggyBank, Wallet, X, Utensils, Car, Receipt, Wifi, BriefcaseBusiness
 } from "lucide-react";
 
