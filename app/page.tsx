@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
-import { AlertCircle, ArrowDownLeft, ArrowLeftRight, ArrowUpRight, CalendarDays, CheckCircle2, Eye, EyeOff, House, Landmark, PiggyBank, Plus, Search, Wallet, X, Trash2 } from "lucide-react";
+import { AlertCircle, ArrowDownLeft, ArrowLeftRight, ArrowUpRight, CalendarDays, CheckCircle2, ChevronDown, Eye, EyeOff, House, Landmark, PiggyBank, Plus, Search, Wallet, X, Trash2 } from "lucide-react";
 
 type Transaction = { id: string; title: string; category: string; date: string; amount: number; type: "income" | "expense"; accountId: string };
 type Account = { id: string; name: string; type: string; openingBalance: number; date: string };
@@ -18,7 +18,10 @@ const formatAmountInput = (value:string) => { const digits=value.replace(/\D/g,"
 const parseAmountInput = (value:string) => Number(value.replace(/\D/g,""));
 const isoDate = (d=new Date()) => { const x=new Date(d.getTime()-d.getTimezoneOffset()*60000); return x.toISOString().slice(0,10); };
 const formatDate = (v:string) => new Intl.DateTimeFormat("id-ID",{day:"numeric",month:"short",year:"numeric"}).format(new Date(v+"T12:00:00"));
-const monthStart = () => isoDate(new Date(new Date().getFullYear(),new Date().getMonth(),1));
+const currentMonth = () => isoDate().slice(0,7);
+const formatMonth = (value:string,month:"short"|"long"="long") => new Intl.DateTimeFormat("id-ID",{month,year:"numeric"}).format(new Date(`${value}-01T12:00:00`));
+const endOfMonth = (value:string) => { const [year,month]=value.split("-").map(Number); return `${value}-${String(new Date(Date.UTC(year,month,0)).getUTCDate()).padStart(2,"0")}`; };
+const monthOptions = Array.from({length:96},(_,index)=>{const date=new Date(new Date().getFullYear(),new Date().getMonth()-60+index,1);const value=`${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,"0")}`;return {value,label:formatMonth(value,"short")};});
 
 const initialAccounts:Account[] = [
   {id:"bank-utama",name:"Bank utama",type:"Bank",openingBalance:8500000,date:isoDate()},
@@ -44,8 +47,7 @@ export default function HomePage() {
   const [allocations,setAllocations]=useState(initialAllocations);
   const [ready,setReady]=useState(false);
   const [hideTotalBalance,setHideTotalBalance]=useState(false);
-  const [from,setFrom]=useState(monthStart());
-  const [to,setTo]=useState(isoDate());
+  const [selectedMonth,setSelectedMonth]=useState(currentMonth());
   const [search,setSearch]=useState("");
   const [modal,setModal]=useState<"transaction"|"allocation"|"account"|null>(null);
   const [title,setTitle]=useState(""); const [category,setCategory]=useState(""); const [amount,setAmount]=useState("");
@@ -66,14 +68,15 @@ export default function HomePage() {
   useEffect(()=>{setTransactions(readStore("finance.transactions",initialTransactions));setAccounts(readStore("finance.accounts",initialAccounts));setAllocations(readStore("finance.allocations",initialAllocations));setReady(true);},[]);
   useEffect(()=>{if(!ready)return;localStorage.setItem("finance.transactions",JSON.stringify(transactions));localStorage.setItem("finance.accounts",JSON.stringify(accounts));localStorage.setItem("finance.allocations",JSON.stringify(allocations));},[ready,transactions,accounts,allocations]);
 
-  const filteredTransactions=useMemo(()=>transactions.filter(t=>t.date>=from&&t.date<=to&&(t.title+" "+t.category).toLowerCase().includes(search.toLowerCase())),[transactions,from,to,search]);
-  const filteredAllocations=useMemo(()=>allocations.filter(a=>a.date>=from&&a.date<=to),[allocations,from,to]);
+  const monthEndDate=endOfMonth(selectedMonth);
+  const filteredTransactions=useMemo(()=>transactions.filter(t=>t.date.slice(0,7)===selectedMonth&&(t.title+" "+t.category).toLowerCase().includes(search.toLowerCase())),[transactions,selectedMonth,search]);
+  const filteredAllocations=useMemo(()=>allocations.filter(a=>a.date.slice(0,7)===selectedMonth),[allocations,selectedMonth]);
   const income=filteredTransactions.filter(t=>t.type==="income").reduce((s,t)=>s+t.amount,0);
   const expense=filteredTransactions.filter(t=>t.type==="expense").reduce((s,t)=>s+t.amount,0);
   const actualAllocation=filteredAllocations.filter(a=>a.type==="mine").reduce((s,a)=>s+a.amount,0);
   const plannedAllocation=filteredAllocations.filter(a=>a.type==="planned").reduce((s,a)=>s+a.amount,0);
   const balanceAt=(acc:Account,end:string)=>acc.date<=end?acc.openingBalance+transactions.filter(t=>t.accountId===acc.id&&t.date<=end).reduce((s,t)=>s+(t.type==="income"?t.amount:-t.amount),0):0;
-  const totalBalance=accounts.reduce((s,a)=>s+balanceAt(a,to),0);
+  const totalBalance=accounts.reduce((s,a)=>s+balanceAt(a,monthEndDate),0);
   const accountName=(id:string)=>accounts.find(a=>a.id===id)?.name??"Rekening dihapus";
 
   function submit(event:FormEvent<HTMLFormElement>) {
@@ -100,29 +103,28 @@ export default function HomePage() {
     </aside>
     <section className="main-area">
       <header className="topbar"><div className="mobile-brand"><Wallet size={20}/> my<span className="brand-accent">finance</span></div><div className="breadcrumb">Workspace <span>/</span> <strong>{active}</strong></div><div className="top-actions">
-        <label className="date-pill"><CalendarDays size={15}/><span>Dari</span><input aria-label="Tanggal mulai" type="date" value={from} max={to} onChange={e=>setFrom(e.target.value)}/></label>
-        <label className="date-pill"><span>Sampai</span><input aria-label="Tanggal akhir" type="date" value={to} min={from} onChange={e=>setTo(e.target.value)}/></label>
+        <label className="date-pill month-filter"><CalendarDays size={16}/><span>Bulan</span><select aria-label="Pilih bulan" value={selectedMonth} onChange={event=>setSelectedMonth(event.target.value)}>{monthOptions.map(month=><option key={month.value} value={month.value}>{month.label}</option>)}</select><ChevronDown size={14}/></label>
       </div></header>
       <div className="content">
-        <div className="page-heading"><div><p className="eyebrow">PERSONAL FINANCE</p><h1>{heading}</h1><p className="muted">Periode {formatDate(from)} – {formatDate(to)}</p></div>
+        <div className="page-heading"><div><p className="eyebrow">PERSONAL FINANCE</p><h1>{heading}</h1><p className="muted">Periode {formatMonth(selectedMonth)}</p></div>
           <button className="primary-button" onClick={()=>setModal(active==="Transaksi"||active==="Home"?"transaction":active==="Alokasi"?"allocation":"account")}><Plus size={17}/> Tambah {active==="Transaksi"||active==="Home"?"transaksi":active==="Alokasi"?"alokasi":"rekening"}</button>
         </div>
 
-        {active==="Home"&&<><section className="balance-card"><div><p className="card-kicker">TOTAL UANG SAYA</p><h2>{hideTotalBalance?"••••••••":money(totalBalance)}<button type="button" className="balance-visibility" aria-label={hideTotalBalance?"Tampilkan total uang":"Sembunyikan total uang"} onClick={()=>setHideTotalBalance(value=>!value)}>{hideTotalBalance?<Eye size={19}/>:<EyeOff size={19}/>}</button></h2><p className="balance-caption">Saldo rekening per {formatDate(to)}</p></div><div className="balance-foot"><span>Masuk {money(income)} · Keluar {money(expense)}</span><span className="balance-period">PERIODE TERPILIH</span></div></section>
+        {active==="Home"&&<><section className="balance-card"><div><p className="card-kicker">TOTAL UANG SAYA</p><h2>{hideTotalBalance?"••••••••":money(totalBalance)}<button type="button" className="balance-visibility" aria-label={hideTotalBalance?"Tampilkan total uang":"Sembunyikan total uang"} onClick={()=>setHideTotalBalance(value=>!value)}>{hideTotalBalance?<Eye size={19}/>:<EyeOff size={19}/>}</button></h2><p className="balance-caption">Saldo rekening per {formatDate(monthEndDate)}</p></div><div className="balance-foot"><span>Masuk {money(income)} · Keluar {money(expense)}</span><span className="balance-period">PERIODE TERPILIH</span></div></section>
           <section className="allocation-grid">
             <article className="allocation-card green"><span className="allocation-label">Pemasukan</span><strong>{money(income)}</strong><small>Dalam periode</small></article>
             <article className="allocation-card red"><span className="allocation-label">Pengeluaran</span><strong>{money(expense)}</strong><small>Dalam periode</small></article>
             <article className="allocation-card purple"><span className="allocation-label">Alokasi saya</span><strong>{money(actualAllocation)}</strong><small>Dalam periode</small></article>
             <article className="allocation-card yellow"><span className="allocation-label">Rencana alokasi</span><strong>{money(plannedAllocation)}</strong><small>Dalam periode</small></article>
           </section>
-          <section className="lower-grid"><article className="panel"><PanelHeader title="Transaksi terbaru" onClick={()=>setActive("Transaksi")}/><TransactionList items={filteredTransactions.slice(0,5)} accountName={accountName} onDelete={removeTransaction}/></article><article className="panel"><PanelHeader title="Rekening saya" onClick={()=>setActive("Rekening")}/>{accounts.map(a=><div className="account-row" key={a.id}><div className="account-icon bank"><Landmark size={19}/></div><div className="transaction-info"><strong>{a.name}</strong><small>{a.type}</small></div><strong>{money(balanceAt(a,to))}</strong></div>)}</article></section>
+          <section className="lower-grid"><article className="panel"><PanelHeader title="Transaksi terbaru" onClick={()=>setActive("Transaksi")}/><TransactionList items={filteredTransactions.slice(0,5)} accountName={accountName} onDelete={removeTransaction}/></article><article className="panel"><PanelHeader title="Rekening saya" onClick={()=>setActive("Rekening")}/>{accounts.map(a=><div className="account-row" key={a.id}><div className="account-icon bank"><Landmark size={19}/></div><div className="transaction-info"><strong>{a.name}</strong><small>{a.type}</small></div><strong>{money(balanceAt(a,monthEndDate))}</strong></div>)}</article></section>
         </>}
 
         {active==="Transaksi"&&<section className="panel"><div className="transaction-tools"><div className="search-box"><Search size={16}/><input aria-label="Cari transaksi" placeholder="Cari transaksi..." value={search} onChange={e=>setSearch(e.target.value)}/></div></div><TransactionList items={filteredTransactions} accountName={accountName} onDelete={removeTransaction}/><div className="transaction-summary">{filteredTransactions.length} transaksi · Masuk {money(income)} · Keluar {money(expense)}</div></section>}
 
         {active==="Alokasi"&&<section className="panel"><div className="panel-heading"><div><h3>Alokasi saya & rencana</h3><p className="muted">Catat alokasi yang sudah dibuat dan rencana berikutnya.</p></div></div><div className="allocation-grid two"><article className="allocation-card purple"><span className="allocation-label">Sudah dialokasikan</span><strong>{money(actualAllocation)}</strong></article><article className="allocation-card yellow"><span className="allocation-label">Rencana</span><strong>{money(plannedAllocation)}</strong></article></div>{filteredAllocations.map(a=><div className="transaction-row" key={a.id}><div className={"transaction-icon "+(a.type==="mine"?"allocation":"income")}><PiggyBank size={18}/></div><div className="transaction-info"><strong>{a.name}{a.type==="planned"?" · Rencana":""}</strong><small>{formatDate(a.date)}{a.targetDate?" · Target "+formatDate(a.targetDate):""}{a.note?" · "+a.note:""}</small></div><div className="transaction-amount allocation">{money(a.amount)}</div><button className="icon-button compact" aria-label={"Hapus alokasi "+a.name} onClick={()=>removeAllocation(a.id)}><Trash2 size={15}/></button></div>)}</section>}
 
-        {active==="Rekening"&&<section className="panel"><div className="panel-heading"><div><h3>Uang saya</h3><p className="muted">Saldo dihitung dari saldo awal dan transaksi rekening.</p></div></div>{accounts.filter(a=>a.date>=from&&a.date<=to).map(a=><div className="account-row" key={a.id}><div className="account-icon bank"><Landmark size={19}/></div><div className="transaction-info"><strong>{a.name}</strong><small>{a.type} · Dibuat {formatDate(a.date)}</small></div><strong>{money(balanceAt(a,to))}</strong><button className="icon-button compact" aria-label={"Hapus rekening "+a.name} onClick={()=>removeAccount(a.id)}><Trash2 size={15}/></button></div>)}{accounts.length===0&&<div className="empty-state">Belum ada rekening. Tambahkan uang/rekening pertama Anda.</div>}</section>}
+        {active==="Rekening"&&<section className="panel"><div className="panel-heading"><div><h3>Uang saya</h3><p className="muted">Saldo dihitung dari saldo awal dan transaksi rekening.</p></div></div>{accounts.filter(a=>a.date<=monthEndDate).map(a=><div className="account-row" key={a.id}><div className="account-icon bank"><Landmark size={19}/></div><div className="transaction-info"><strong>{a.name}</strong><small>{a.type} · Dibuat {formatDate(a.date)}</small></div><strong>{money(balanceAt(a,monthEndDate))}</strong><button className="icon-button compact" aria-label={"Hapus rekening "+a.name} onClick={()=>removeAccount(a.id)}><Trash2 size={15}/></button></div>)}{accounts.length===0&&<div className="empty-state">Belum ada rekening. Tambahkan uang/rekening pertama Anda.</div>}</section>}
       </div>
     </section>
     <nav className="mobile-nav">{nav.map(item=><button key={item.label} className={active===item.label?"mobile-nav-item active":"mobile-nav-item"} onClick={()=>setActive(item.label)}><item.icon size={19}/><span>{item.label}</span></button>)}</nav>
