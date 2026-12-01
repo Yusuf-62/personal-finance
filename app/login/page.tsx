@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useState } from "react";
+import { AlertCircle } from "lucide-react";
 
 export default function LoginPage() {
   const [email, setEmail] = useState("");
@@ -53,7 +54,7 @@ export default function LoginPage() {
             onChange={(event) => setEmail(event.target.value)}
             required
           />
-          {error && <p className="login-error" role="alert">{error}</p>}
+          {error && <div className="login-error" role="alert"><AlertCircle size={17}/><span>{error}</span></div>}
           <button className="primary-button login-submit" type="submit" disabled={pending}>
             {pending ? "Memeriksa..." : "Masuk"}
           </button>
