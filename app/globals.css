@@ -20,3 +20,6 @@
 .logout-form{margin-left:12px}
 .logout-button{white-space:nowrap}
 @media(max-width:640px){.login-card{padding:26px 22px}.logout-form{margin-left:4px}}
+
+.date-pill input[type="date"]{border:0;background:transparent;color:#d4dbe5;font-size:11px;outline:0;color-scheme:dark;max-width:132px}.date-pill span{white-space:nowrap}.allocation-grid.two{grid-template-columns:repeat(2,minmax(0,1fr));margin:12px 0}.icon-button.compact{width:30px;height:30px;flex-shrink:0}.sidebar-bottom .logout-form{margin:0 0 14px 5px}.sidebar-bottom .logout-button{color:#9aa5b4}.transaction-row .icon-button.compact{opacity:.65}.transaction-row .icon-button.compact:hover{opacity:1;color:var(--red)}
+@media(max-width:720px){.topbar{padding:0 9px}.top-actions{gap:5px}.date-pill{gap:4px;padding:7px 6px;font-size:10px}.date-pill input[type="date"]{width:105px;font-size:9px}.date-pill:first-child span{display:none}.allocation-grid.two{grid-template-columns:repeat(2,minmax(0,1fr))}}
