@@ -14,7 +14,7 @@ Configure these Vercel variables for Preview and Production:
 - `AUTH_EMAIL` (the single allowed Supabase Auth user)
 - `SUPABASE_SERVICE_ROLE_KEY` (server-only; never prefix with `NEXT_PUBLIC_`)
 
-The email must already exist as a confirmed user in Supabase Auth. The app disables sign-up by setting `shouldCreateUser: false` where applicable and does not create new users.
+The email must already exist as a confirmed user in Supabase Auth. The server does not create new users.
 
 The app uses Supabase SSR cookies to retain the session in the same browser, refreshes it in middleware, protects the dashboard, and provides manual logout.
 
