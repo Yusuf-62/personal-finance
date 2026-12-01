@@ -54,8 +54,7 @@ export default function HomePage() {
   useEffect(()=>{setTransactions(readStore("finance.transactions",initialTransactions));setAccounts(readStore("finance.accounts",initialAccounts));setAllocations(readStore("finance.allocations",initialAllocations));setReady(true);},[]);
   useEffect(()=>{if(!ready)return;localStorage.setItem("finance.transactions",JSON.stringify(transactions));localStorage.setItem("finance.accounts",JSON.stringify(accounts));localStorage.setItem("finance.allocations",JSON.stringify(allocations));},[ready,transactions,accounts,allocations]);
 
-  const inRange=(d:string)=>d>=from&&d<=to;
-  const filteredTransactions=useMemo(()=>transactions.filter(t=>inRange(t.date)&&(t.title+" "+t.category).toLowerCase().includes(search.toLowerCase())),[transactions,from,to,search]);
+  const filteredTransactions=useMemo(()=>transactions.filter(t=>t.date>=from&&t.date<=to&&(t.title+" "+t.category).toLowerCase().includes(search.toLowerCase())),[transactions,from,to,search]);
   const filteredAllocations=useMemo(()=>allocations.filter(a=>inRange(a.date)),[allocations,from,to]);
   const income=filteredTransactions.filter(t=>t.type==="income").reduce((s,t)=>s+t.amount,0);
   const expense=filteredTransactions.filter(t=>t.type==="expense").reduce((s,t)=>s+t.amount,0);
