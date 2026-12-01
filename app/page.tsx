@@ -2,12 +2,17 @@
 
 import Image from "next/image";
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
-import { AlertCircle, ArrowDownLeft, ArrowLeftRight, ArrowUpRight, CalendarDays, CheckCircle2, ChevronDown, Eye, EyeOff, House, Landmark, PiggyBank, Plus, Search, X, Trash2 } from "lucide-react";
+import { AlertCircle, ArrowDownLeft, ArrowLeftRight, ArrowUpRight, CalendarDays, CheckCircle2, ChevronDown, Cloud, CloudOff, Eye, EyeOff, House, Landmark, LoaderCircle, PiggyBank, Plus, Search, X, Trash2 } from "lucide-react";
 
 type Transaction = { id: string; title: string; category: string; date: string; amount: number; type: "income" | "expense"; accountId: string };
 type Account = { id: string; name: string; type: string; openingBalance: number; date: string };
 type Allocation = { id: string; name: string; amount: number; date: string; targetDate: string; type: "mine" | "planned"; note: string };
 type Section = "Home" | "Transaksi" | "Alokasi" | "Rekening";
+type FinanceData = { accounts:Account[]; transactions:Transaction[]; allocations:Allocation[] };
+type SyncStatus = "loading" | "synced" | "saving" | "offline";
+function isFinanceData(value:unknown):value is FinanceData { if(typeof value!=="object"||value===null)return false;const data=value as Partial<FinanceData>;return Array.isArray(data.accounts)&&Array.isArray(data.transactions)&&Array.isArray(data.allocations); }
+function mergeById<T extends {id:string}>(remote:T[],legacy:T[]):T[] { const ids=new Set(remote.map(item=>item.id));return [...remote,...legacy.filter(item=>!ids.has(item.id))]; }
+function mergeFinanceData(remote:FinanceData,legacy:FinanceData):FinanceData { return {accounts:mergeById(remote.accounts,legacy.accounts),transactions:mergeById(remote.transactions,legacy.transactions),allocations:mergeById(remote.allocations,legacy.allocations)}; }
 const nav: {label:Section; icon:typeof House}[] = [
   { label: "Home", icon: House },
   { label: "Transaksi", icon: ArrowLeftRight },
@@ -47,6 +52,8 @@ export default function HomePage() {
   const [accounts,setAccounts]=useState(initialAccounts);
   const [allocations,setAllocations]=useState(initialAllocations);
   const [ready,setReady]=useState(false);
+  const [syncStatus,setSyncStatus]=useState<SyncStatus>("loading");
+  const skipInitialSave=useRef(true);
   const [hideTotalBalance,setHideTotalBalance]=useState(false);
   const [selectedMonth,setSelectedMonth]=useState(currentMonth());
   const [search,setSearch]=useState("");
@@ -66,8 +73,89 @@ export default function HomePage() {
     toastTimer.current=setTimeout(()=>setToast(null),3200);
   }
 
-  useEffect(()=>{setTransactions(readStore("finance.transactions",initialTransactions));setAccounts(readStore("finance.accounts",initialAccounts));setAllocations(readStore("finance.allocations",initialAllocations));setReady(true);},[]);
-  useEffect(()=>{if(!ready)return;localStorage.setItem("finance.transactions",JSON.stringify(transactions));localStorage.setItem("finance.accounts",JSON.stringify(accounts));localStorage.setItem("finance.allocations",JSON.stringify(allocations));},[ready,transactions,accounts,allocations]);
+  useEffect(()=>{
+    let cancelled=false;
+    async function loadFinanceData(){
+      const localData:FinanceData={
+        transactions:readStore("finance.transactions",initialTransactions),
+        accounts:readStore("finance.accounts",initialAccounts),
+        allocations:readStore("finance.allocations",initialAllocations),
+      };
+      const hasLegacyData=["finance.transactions","finance.accounts","finance.allocations"].some(key=>localStorage.getItem(key)!==null);
+      let resolvedData=localData;
+      let resolvedStatus:SyncStatus="synced";
+      let updatedAt:string|undefined;
+      try{
+        const response=await fetch("/api/finance",{cache:"no-store"});
+        if(!response.ok)throw new Error("Could not load cloud data");
+        const result=await response.json() as {data?:unknown;updatedAt?:string};
+        if(isFinanceData(result.data)){
+          resolvedData=result.data;
+          updatedAt=result.updatedAt;
+          const hasLegacySyncMarker=localStorage.getItem("finance.syncedAt")!==null;
+          if(hasLegacyData&&!hasLegacySyncMarker){
+            const merged=mergeFinanceData(result.data,localData);
+            if(JSON.stringify(merged)!==JSON.stringify(result.data)){
+              resolvedData=merged;
+              try{
+                const saved=await fetch("/api/finance",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({data:merged})});
+                if(!saved.ok)throw new Error("Could not migrate local data");
+                const savedResult=await saved.json() as {updatedAt?:string};
+                updatedAt=savedResult.updatedAt;
+              }catch{resolvedStatus="offline";}
+            }
+          }
+        }else if(hasLegacyData){
+          try{
+            const saved=await fetch("/api/finance",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({data:localData})});
+            if(!saved.ok)throw new Error("Could not migrate local data");
+            const savedResult=await saved.json() as {updatedAt?:string};
+            updatedAt=savedResult.updatedAt;
+          }catch{resolvedStatus="offline";}
+        }
+        if(!cancelled){
+          setTransactions(resolvedData.transactions);
+          setAccounts(resolvedData.accounts);
+          setAllocations(resolvedData.allocations);
+          localStorage.setItem("finance.transactions",JSON.stringify(resolvedData.transactions));
+          localStorage.setItem("finance.accounts",JSON.stringify(resolvedData.accounts));
+          localStorage.setItem("finance.allocations",JSON.stringify(resolvedData.allocations));
+          if(updatedAt)localStorage.setItem("finance.syncedAt",updatedAt);
+          setSyncStatus(resolvedStatus);
+        }
+      }catch{
+        if(!cancelled){
+          setTransactions(localData.transactions);
+          setAccounts(localData.accounts);
+          setAllocations(localData.allocations);
+          setSyncStatus("offline");
+        }
+      }finally{
+        if(!cancelled){skipInitialSave.current=true;setReady(true);}
+      }
+    }
+    void loadFinanceData();
+    return ()=>{cancelled=true;};
+  },[]);
+  useEffect(()=>{
+    if(!ready)return;
+    localStorage.setItem("finance.transactions",JSON.stringify(transactions));
+    localStorage.setItem("finance.accounts",JSON.stringify(accounts));
+    localStorage.setItem("finance.allocations",JSON.stringify(allocations));
+    if(skipInitialSave.current){skipInitialSave.current=false;return;}
+    const data:FinanceData={accounts,transactions,allocations};
+    const timeout=window.setTimeout(async()=>{
+      setSyncStatus("saving");
+      try{
+        const response=await fetch("/api/finance",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({data})});
+        if(!response.ok)throw new Error("Could not save cloud data");
+        const result=await response.json() as {updatedAt?:string};
+        if(result.updatedAt)localStorage.setItem("finance.syncedAt",result.updatedAt);
+        setSyncStatus("synced");
+      }catch{setSyncStatus("offline");}
+    },450);
+    return ()=>window.clearTimeout(timeout);
+  },[ready,transactions,accounts,allocations]);
 
   const monthEndDate=endOfMonth(selectedMonth);
   const filteredTransactions=useMemo(()=>transactions.filter(t=>t.date.slice(0,7)===selectedMonth&&(t.title+" "+t.category).toLowerCase().includes(search.toLowerCase())),[transactions,selectedMonth,search]);
@@ -95,6 +183,7 @@ export default function HomePage() {
   const confirmRemoveAccount=()=>{const account=accountToDelete;if(!account)return;setAccounts(p=>p.filter(x=>x.id!==account.id));setAccountId(current=>current===account.id?(accounts.find(x=>x.id!==account.id)?.id??""):current);setAccountToDelete(null);notify(`Rekening ${account.name} dihapus`);};
 
   const heading=active==="Home"?"Ringkasan keuangan":active;
+  if(!ready)return <main className="app-shell app-loading"><div className="app-loading-card"><Image src="/icons/finance-app.svg" alt="" width={48} height={48} unoptimized/><strong>Menghubungkan data keuangan…</strong><span>Memuat simpanan Anda</span></div></main>;
   return <main className="app-shell">
     <aside className="sidebar">
       <div className="brand"><Image className="app-logo-image" src="/icons/finance-app.svg" alt="" width={36} height={36} unoptimized/><span>my<span className="brand-accent">finance</span></span></div>
@@ -103,7 +192,7 @@ export default function HomePage() {
       <div className="sidebar-bottom"><form className="logout-form" action="/api/auth/logout" method="post"><button className="text-button logout-button" type="submit">Keluar</button></form><div className="profile"><div className="avatar">Y</div><div><strong>Personal</strong><small>Keuangan saya</small></div></div></div>
     </aside>
     <section className="main-area">
-      <header className="topbar"><div className="mobile-brand"><Image className="app-logo-image" src="/icons/finance-app.svg" alt="" width={28} height={28} unoptimized/> my<span className="brand-accent">finance</span></div><div className="breadcrumb">Workspace <span>/</span> <strong>{active}</strong></div><div className="top-actions">
+      <header className="topbar"><div className="mobile-brand"><Image className="app-logo-image" src="/icons/finance-app.svg" alt="" width={28} height={28} unoptimized/> my<span className="brand-accent">finance</span></div><div className="breadcrumb">Workspace <span>/</span> <strong>{active}</strong></div><div className="top-actions"><div className={"sync-status "+syncStatus} role="status" aria-live="polite" title={syncStatus==="offline"?"Belum tersinkron; data lokal tetap tersimpan":syncStatus==="saving"?"Menyimpan ke Supabase":"Tersinkron dengan Supabase"}>{syncStatus==="offline"?<CloudOff size={16}/>:syncStatus==="saving"||syncStatus==="loading"?<LoaderCircle size={16} className="sync-spinner"/>:<Cloud size={16}/>}<span>{syncStatus==="offline"?"Offline":syncStatus==="saving"?"Menyimpan…":syncStatus==="loading"?"Memuat…":"Tersimpan"}</span></div>
         <label className="date-pill month-filter"><CalendarDays size={16}/><span>Bulan</span><select aria-label="Pilih bulan" value={selectedMonth} onChange={event=>setSelectedMonth(event.target.value)}>{monthOptions.map(month=><option key={month.value} value={month.value}>{month.label}</option>)}</select><ChevronDown size={14}/></label>
       </div></header>
       <div className="content">
