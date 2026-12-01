@@ -1,7 +1,7 @@
 "use client";
 
-import { FormEvent, useEffect, useMemo, useState } from "react";
-import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, CalendarDays, Eye, EyeOff, House, Landmark, PiggyBank, Plus, Search, Wallet, X, Trash2 } from "lucide-react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { AlertCircle, ArrowDownLeft, ArrowLeftRight, ArrowUpRight, CalendarDays, CheckCircle2, Eye, EyeOff, House, Landmark, PiggyBank, Plus, Search, Wallet, X, Trash2 } from "lucide-react";
 
 type Transaction = { id: string; title: string; category: string; date: string; amount: number; type: "income" | "expense"; accountId: string };
 type Account = { id: string; name: string; type: string; openingBalance: number; date: string };
@@ -53,6 +53,15 @@ export default function HomePage() {
   const [accountId,setAccountId]=useState(initialAccounts[0].id);
   const [allocationType,setAllocationType]=useState<"mine"|"planned">("mine"); const [targetDate,setTargetDate]=useState(""); const [note,setNote]=useState("");
   const [accountType,setAccountType]=useState("Bank");
+  const [toast,setToast]=useState<{message:string;tone:"success"|"error"}|null>(null);
+  const [accountToDelete,setAccountToDelete]=useState<Account|null>(null);
+  const toastTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
+
+  function notify(message:string,tone:"success"|"error"="success") {
+    if(toastTimer.current)clearTimeout(toastTimer.current);
+    setToast({message,tone});
+    toastTimer.current=setTimeout(()=>setToast(null),3200);
+  }
 
   useEffect(()=>{setTransactions(readStore("finance.transactions",initialTransactions));setAccounts(readStore("finance.accounts",initialAccounts));setAllocations(readStore("finance.allocations",initialAllocations));setReady(true);},[]);
   useEffect(()=>{if(!ready)return;localStorage.setItem("finance.transactions",JSON.stringify(transactions));localStorage.setItem("finance.accounts",JSON.stringify(accounts));localStorage.setItem("finance.allocations",JSON.stringify(allocations));},[ready,transactions,accounts,allocations]);
@@ -73,11 +82,13 @@ export default function HomePage() {
     if(modal==="transaction")setTransactions(p=>[{id,title:title.trim(),category:category.trim()||"Lainnya",date,amount:value,type:kind,accountId},...p]);
     if(modal==="allocation")setAllocations(p=>[{id,name:title.trim(),amount:value,date,targetDate,type:allocationType,note:note.trim()},...p]);
     if(modal==="account")setAccounts(p=>[{id,name:title.trim(),type:accountType,openingBalance:value,date},...p]);
-    setTitle("");setCategory("");setAmount("");setDate(isoDate());setTargetDate("");setNote("");setModal(null);
+    const savedMessage=modal==="transaction"?"Transaksi berhasil disimpan":modal==="allocation"?"Alokasi berhasil disimpan":"Rekening berhasil ditambahkan";
+    setTitle("");setCategory("");setAmount("");setDate(isoDate());setTargetDate("");setNote("");setModal(null);notify(savedMessage);
   }
-  const removeTransaction=(id:string)=>setTransactions(p=>p.filter(x=>x.id!==id));
-  const removeAllocation=(id:string)=>setAllocations(p=>p.filter(x=>x.id!==id));
-  const removeAccount=(id:string)=>{const account=accounts.find(x=>x.id===id);if(!account||!window.confirm(`Hapus rekening ${account.name}? Riwayat transaksinya tetap tersimpan.`))return;setAccounts(p=>p.filter(x=>x.id!==id));setAccountId(current=>current===id?(accounts.find(x=>x.id!==id)?.id??""):current);};
+  const removeTransaction=(id:string)=>{const item=transactions.find(x=>x.id===id);setTransactions(p=>p.filter(x=>x.id!==id));if(item)notify("Transaksi berhasil dihapus");};
+  const removeAllocation=(id:string)=>{const item=allocations.find(x=>x.id===id);setAllocations(p=>p.filter(x=>x.id!==id));if(item)notify("Alokasi berhasil dihapus");};
+  const removeAccount=(id:string)=>{const account=accounts.find(x=>x.id===id);if(account)setAccountToDelete(account);};
+  const confirmRemoveAccount=()=>{const account=accountToDelete;if(!account)return;setAccounts(p=>p.filter(x=>x.id!==account.id));setAccountId(current=>current===account.id?(accounts.find(x=>x.id!==account.id)?.id??""):current);setAccountToDelete(null);notify(`Rekening ${account.name} dihapus`);};
 
   const heading=active==="Home"?"Ringkasan keuangan":active;
   return <main className="app-shell">
@@ -115,6 +126,10 @@ export default function HomePage() {
       </div>
     </section>
     <nav className="mobile-nav">{nav.map(item=><button key={item.label} className={active===item.label?"mobile-nav-item active":"mobile-nav-item"} onClick={()=>setActive(item.label)}><item.icon size={19}/><span>{item.label}</span></button>)}</nav>
+
+    {toast&&<div className={`toast-message ${toast.tone}`} role="status" aria-live="polite"><CheckCircle2 size={19}/><span>{toast.message}</span><button type="button" onClick={()=>setToast(null)} aria-label="Tutup notifikasi"><X size={15}/></button></div>}
+
+    {accountToDelete&&<div className="modal-backdrop confirm-backdrop" onClick={()=>setAccountToDelete(null)}><section className="confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="delete-account-title" onClick={event=>event.stopPropagation()}><div className="confirm-icon"><AlertCircle size={21}/></div><h2 id="delete-account-title">Hapus rekening?</h2><p>Rekening <strong>{accountToDelete.name}</strong> akan dihapus. Riwayat transaksinya tetap tersimpan.</p><div className="modal-actions"><button type="button" className="secondary-button" onClick={()=>setAccountToDelete(null)}>Batal</button><button type="button" className="danger-button" onClick={confirmRemoveAccount}><Trash2 size={15}/> Hapus rekening</button></div></section></div>}
 
     {modal&&<div className="modal-backdrop" onClick={()=>setModal(null)}><section className="modal" onClick={e=>e.stopPropagation()}><div className="modal-heading"><div><p className="eyebrow">CATAT KEUANGAN</p><h2>{modal==="transaction"?"Tambah transaksi":modal==="allocation"?"Tambah alokasi":"Tambah rekening / uang"}</h2></div><button className="icon-button" onClick={()=>setModal(null)} aria-label="Tutup"><X size={19}/></button></div>
       <form onSubmit={submit}>
