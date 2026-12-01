@@ -4,14 +4,12 @@ import { FormEvent, useState } from "react";
 
 export default function LoginPage() {
   const [email, setEmail] = useState("");
-  const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
-    setMessage("");
     setPending(true);
 
     try {
@@ -20,14 +18,14 @@ export default function LoginPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email }),
       });
-      const result = (await response.json()) as { error?: string; message?: string };
+      const result = (await response.json()) as { error?: string };
 
       if (!response.ok) {
-        setError(result.error ?? "Tidak dapat mengirim tautan masuk. Coba lagi.");
+        setError(result.error ?? "Login gagal. Coba lagi.");
         return;
       }
 
-      setMessage(result.message ?? "Periksa inbox email untuk tautan masuk.");
+      window.location.replace("/");
     } catch {
       setError("Tidak dapat menghubungi server. Periksa koneksi lalu coba lagi.");
     } finally {
@@ -41,7 +39,7 @@ export default function LoginPage() {
         <div className="login-brand"><span className="brand-mark">my</span><span>finance</span></div>
         <p className="eyebrow">PERSONAL FINANCE</p>
         <h1>Masuk dengan email</h1>
-        <p className="muted">Kami akan mengirim tautan masuk sekali pakai ke inbox Anda.</p>
+        <p className="muted">Masukkan alamat email akun Anda untuk membuka dashboard.</p>
         <form className="login-form" onSubmit={submit}>
           <label className="field-label" htmlFor="email">Alamat email</label>
           <input
@@ -55,10 +53,9 @@ export default function LoginPage() {
             onChange={(event) => setEmail(event.target.value)}
             required
           />
-          {message && <p className="muted" role="status">{message}</p>}
           {error && <p className="login-error" role="alert">{error}</p>}
           <button className="primary-button login-submit" type="submit" disabled={pending}>
-            {pending ? "Mengirim tautan..." : "Kirim tautan masuk"}
+            {pending ? "Memeriksa..." : "Masuk"}
           </button>
         </form>
       </section>
