@@ -4,24 +4,23 @@ A private, responsive personal finance dashboard built with Next.js 15, TypeScri
 
 ## Authentication setup
 
-The app has no registration page. The login ID is mapped on the server to one fixed Supabase Auth email; passwords are checked by Supabase Auth and are never stored in this repository or sent to client-side source.
+The login form accepts only the single address configured in the server-only `AUTH_EMAIL`. The server uses Supabase Auth's admin API to create a session for that existing user, then verifies it with the publishable client and stores the session in SSR cookies. No password or email link is required.
 
-1. In Supabase Auth settings, disable new user sign-ups.
-2. Create one confirmed email/password Auth user in the Supabase dashboard. Use the email you will place in the server-only AUTH_EMAIL setting, and set its password there.
-3. Configure these Vercel variables for Production and Preview:
-   - NEXT_PUBLIC_SUPABASE_URL
-   - NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY (or the legacy NEXT_PUBLIC_SUPABASE_ANON_KEY)
-   - AUTH_USERNAME (the ID shown on the login form)
-   - AUTH_EMAIL (the fixed Auth user's technical email; it is not shown in the browser)
-4. Redeploy after setting the variables.
+This is intentionally a low-friction, weak access model: anyone who knows the allowed email can enter the dashboard. Do not use this for sensitive production financial data. The service-role key must remain server-only in Vercel and must never be committed or exposed to the browser.
 
-The app uses Supabase SSR cookies to keep the session on the same browser, refreshes it in middleware, protects the dashboard, and provides a manual logout. Clearing browser site data or using a different browser/device requires signing in again. Supabase Auth applies its own password rate limits.
+Configure these Vercel variables for Preview and Production:
+- `NEXT_PUBLIC_SUPABASE_URL`
+- `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (or legacy `NEXT_PUBLIC_SUPABASE_ANON_KEY`)
+- `AUTH_EMAIL` (the single allowed Supabase Auth user)
+- `SUPABASE_SERVICE_ROLE_KEY` (server-only; never prefix with `NEXT_PUBLIC_`)
 
-Do not add a service-role/secret key to the app. The publishable key is safe for browser use because data access is governed by Supabase RLS.
+The email must already exist as a confirmed user in Supabase Auth. The server does not create new users.
+
+The app uses Supabase SSR cookies to retain the session in the same browser, refreshes it in middleware, protects the dashboard, and provides manual logout.
 
 ## Local development
 
-Copy .env.example to .env.local, fill the values above, then run:
+Copy `.env.example` to `.env.local`, fill the Supabase URL, publishable key, allowed email, and server-only service-role key, then run:
 
     npm install
     npm run dev
