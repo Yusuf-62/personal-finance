@@ -32,4 +32,4 @@ Copy `.env.example` to `.env.local`, fill the Supabase URL, publishable key, all
     npm run test
     npm run build
 
-The financial dashboard still uses demo data in client state; database-backed transactions and accounts are separate future work.
+Transactions, accounts, and allocations are saved in this browser's local storage and remain available in the same browser. They are not yet synchronized across browsers or devices.
