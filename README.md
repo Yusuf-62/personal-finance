@@ -33,3 +33,17 @@ Copy `.env.example` to `.env.local`, fill the Supabase URL, publishable key, all
     npm run build
 
 Transactions, accounts, and allocations are saved in this browser's local storage and remain available in the same browser. They are not yet synchronized across browsers or devices.
+
+
+## Finance AI Assistant
+
+The dashboard includes an AI assistant powered by the server-side Google Gen AI SDK (`@google/genai`). It can answer questions using a limited summary of the signed-in user's finance data and prepare transaction drafts from text or JPG/PNG/WebP images. A draft is added to the dashboard only after the user explicitly confirms it.
+
+Configure these server-only Vercel environment variables:
+
+- `GEMINI_API_KEY` — create an API key in Google AI Studio. Never expose it with a `NEXT_PUBLIC_` prefix.
+- `GEMINI_MODEL` — optional; defaults to `gemini-3.8-flash`.
+
+The first version keeps chat history in browser memory only and does not persist uploaded images. Images are sent to Gemini for analysis and are not uploaded to Supabase Storage by this feature. The AI request uses the signed-in user's existing `finance_data` row; no service-role key is used. Users must review each draft before it is added to the dashboard.
+
+Do not send passwords, PINs, OTPs, full card numbers, or full bank account numbers to the assistant. Gemini processes prompts and attachments under Google's API data handling terms; review the applicable tier's data-use terms before using real financial records.
