@@ -1,6 +1,8 @@
 "use client";
 
 import Image from "next/image";
+import FinanceAIBot from "@/components/finance-ai-bot";
+import type { FinanceAiDraft } from "@/lib/finance-ai";
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { AlertCircle, ArrowDownLeft, ArrowLeftRight, ArrowUpRight, CalendarDays, CheckCircle2, ChevronDown, Cloud, CloudOff, Eye, EyeOff, House, Landmark, LoaderCircle, PiggyBank, Plus, Search, X, Trash2 } from "lucide-react";
 
@@ -182,6 +184,16 @@ export default function HomePage() {
   const removeAccount=(id:string)=>{const account=accounts.find(x=>x.id===id);if(account)setAccountToDelete(account);};
   const confirmRemoveAccount=()=>{const account=accountToDelete;if(!account)return;setAccounts(p=>p.filter(x=>x.id!==account.id));setAccountId(current=>current===account.id?(accounts.find(x=>x.id!==account.id)?.id??""):current);setAccountToDelete(null);notify(`Rekening ${account.name} dihapus`);};
 
+  function addBotTransaction(draft: FinanceAiDraft) {
+    if (!Number.isSafeInteger(draft.amount) || draft.amount <= 0 || !accounts.some((account) => account.id === draft.accountId)) {
+      notify("Draft transaksi tidak valid. Periksa kembali rekening dan nominal.", "error");
+      return;
+    }
+    const id = crypto.randomUUID();
+    setTransactions((current) => [{ id, ...draft }, ...current]);
+    notify("Transaksi ditambahkan dari Finance Assistant.");
+  }
+
   const heading=active==="Home"?"Ringkasan keuangan":active;
   if(!ready)return <main className="app-shell app-loading"><div className="app-loading-card"><Image src="/icons/finance-app.svg" alt="" width={48} height={48} unoptimized/><strong>Menghubungkan data keuangan…</strong><span>Memuat simpanan Anda</span></div></main>;
   return <main className="app-shell">
@@ -234,6 +246,7 @@ export default function HomePage() {
         <div className="modal-actions"><button type="button" className="secondary-button" onClick={()=>setModal(null)}>Batal</button><button type="submit" className="primary-button" disabled={!title.trim()||!amount||parseAmountInput(amount)<=0}>Simpan</button></div>
       </form>
     </section></div>}
+    <FinanceAIBot accounts={accounts.map(({ id, name, type }) => ({ id, name, type }))} onCreateTransaction={addBotTransaction} />
   </main>;
 }
 
