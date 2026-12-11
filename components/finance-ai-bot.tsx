@@ -54,7 +54,6 @@ function todayLocal() {
 }
 
 export default function FinanceAIBot({ accounts, onCreateTransaction }: Props) {
-  const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [message, setMessage] = useState("");
   const [attachment, setAttachment] = useState<ImageAttachment | null>(null);
@@ -173,18 +172,13 @@ export default function FinanceAIBot({ accounts, onCreateTransaction }: Props) {
   }
 
   return (
-    <>
-      {open && (
-        <section className="finance-bot-panel" aria-label="Finance AI Assistant">
+    <section className="finance-bot-panel" aria-label="Finance AI Assistant">
           <header className="finance-bot-header">
             <div className="finance-bot-avatar"><Bot size={20} /></div>
             <div className="finance-bot-heading">
               <strong>Finance Assistant</strong>
               <span>Asisten keuangan pribadi</span>
             </div>
-            <button type="button" className="finance-bot-close" onClick={() => setOpen(false)} aria-label="Tutup bot">
-              <X size={19} />
-            </button>
           </header>
 
           <div className="finance-bot-privacy">
@@ -265,13 +259,6 @@ export default function FinanceAIBot({ accounts, onCreateTransaction }: Props) {
             </button>
           </form>
           <div className="finance-bot-footer">AI dapat keliru. Periksa nominal dan rekening sebelum menyimpan.</div>
-        </section>
-      )}
-
-      <button type="button" className={"finance-bot-launcher" + (open ? " active" : "")} onClick={() => setOpen((value) => !value)} aria-label={open ? "Tutup Finance Assistant" : "Buka Finance Assistant"}>
-        {open ? <X size={22} /> : <Bot size={22} />}
-        {!open && <span>Finance AI</span>}
-      </button>
-    </>
+    </section>
   );
 }
