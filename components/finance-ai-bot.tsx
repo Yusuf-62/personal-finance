@@ -102,7 +102,12 @@ export default function FinanceAIBot({ accounts, onCreateTransaction }: Props) {
     if ((!text && !attachment) || loading) return;
 
     const userText = text || "Tolong analisis bukti transaksi pada gambar ini.";
-    const history = messages.slice(-10).map(({ role, content }) => ({ role, content }));
+    const history = messages.slice(-10).map((item) => ({
+      role: item.role,
+      content: item.draft
+        ? item.content + "\n[Draft transaksi sebelumnya: " + JSON.stringify(item.draft) + "]"
+        : item.content,
+    }));
     const userMessage: ChatMessage = {
       id: crypto.randomUUID(),
       role: "user",
