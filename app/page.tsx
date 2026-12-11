@@ -9,7 +9,7 @@ import { AlertCircle, ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Bot, Calendar
 type Transaction = { id: string; title: string; category: string; date: string; amount: number; type: "income" | "expense"; accountId: string };
 type Account = { id: string; name: string; type: string; openingBalance: number; date: string };
 type Allocation = { id: string; name: string; amount: number; date: string; targetDate: string; type: "mine" | "planned"; note: string };
-type Section = "Home" | "Transaksi" | "Alokasi" | "Rekening" | "Finance AI";
+type Section = "Home" | "Transaksi" | "Alokasi" | "Rekening" | "Bot AI";
 type FinanceData = { accounts:Account[]; transactions:Transaction[]; allocations:Allocation[] };
 type SyncStatus = "loading" | "synced" | "saving" | "offline";
 function isFinanceData(value:unknown):value is FinanceData { if(typeof value!=="object"||value===null)return false;const data=value as Partial<FinanceData>;return Array.isArray(data.accounts)&&Array.isArray(data.transactions)&&Array.isArray(data.allocations); }
@@ -18,7 +18,7 @@ const nav: {label:Section; icon:typeof House}[] = [
   { label: "Transaksi", icon: ArrowLeftRight },
   { label: "Alokasi", icon: PiggyBank },
   { label: "Rekening", icon: Landmark },
-  { label: "Finance AI", icon: Bot },
+  { label: "Bot AI", icon: Bot },
 ];
 const money = (n:number) => new Intl.NumberFormat("id-ID", {style:"currency",currency:"IDR",maximumFractionDigits:0}).format(n);
 const formatAmountInput = (value:string) => { const digits=value.replace(/\D/g,""); return digits ? Number(digits).toLocaleString("id-ID") : ""; };
@@ -170,12 +170,12 @@ export default function HomePage() {
       <header className="topbar"><div className="mobile-brand"><Image className="app-logo-image" src="/icons/finance-app.svg" alt="" width={28} height={28} unoptimized/> my<span className="brand-accent">finance</span></div><div className="breadcrumb">Workspace <span>/</span> <strong>{active}</strong></div><div className="top-actions"><div className={"sync-status "+syncStatus} role="status" aria-live="polite" title={syncStatus==="offline"?"Belum tersinkron; data lokal tetap tersimpan":syncStatus==="saving"?"Menyimpan ke Supabase":"Tersinkron dengan Supabase"}>{syncStatus==="offline"?<CloudOff size={16}/>:syncStatus==="saving"||syncStatus==="loading"?<LoaderCircle size={16} className="sync-spinner"/>:<Cloud size={16}/>}<span>{syncStatus==="offline"?"Offline":syncStatus==="saving"?"Menyimpan…":syncStatus==="loading"?"Memuat…":"Tersimpan"}</span></div>
         <label className="date-pill month-filter"><CalendarDays size={16}/><span>Bulan</span><select aria-label="Pilih bulan" value={selectedMonth} onChange={event=>setSelectedMonth(event.target.value)}>{monthOptions.map(month=><option key={month.value} value={month.value}>{month.label}</option>)}</select><ChevronDown size={14}/></label>
       </div></header>
-      <div className="content">
-        <div className="page-heading"><div><p className="eyebrow">PERSONAL FINANCE</p><h1>{heading}</h1><p className="muted">Periode {formatMonth(selectedMonth)}</p></div>
-          {active!=="Finance AI"&&<button className="primary-button" onClick={()=>setModal(active==="Transaksi"||active==="Home"?"transaction":active==="Alokasi"?"allocation":"account")}><Plus size={17}/> Tambah {active==="Transaksi"||active==="Home"?"transaksi":active==="Alokasi"?"alokasi":"rekening"}</button>}
-        </div>
+      <div className={active==="Bot AI"?"content content-bot":"content"}>
+        {active!=="Bot AI"&&<div className="page-heading"><div><p className="eyebrow">PERSONAL FINANCE</p><h1>{heading}</h1><p className="muted">Periode {formatMonth(selectedMonth)}</p></div>
+          <button className="primary-button" onClick={()=>setModal(active==="Transaksi"||active==="Home"?"transaction":active==="Alokasi"?"allocation":"account")}><Plus size={17}/> Tambah {active==="Transaksi"||active==="Home"?"transaksi":active==="Alokasi"?"alokasi":"rekening"}</button>
+        </div>}
 
-        {active==="Finance AI"&&<FinanceAIBot accounts={accounts.map(({ id, name, type }) => ({ id, name, type }))} onCreateTransaction={addBotTransaction} />}
+        {active==="Bot AI"&&<FinanceAIBot accounts={accounts.map(({ id, name, type }) => ({ id, name, type }))} onCreateTransaction={addBotTransaction} />}
 
         {active==="Home"&&<><section className="balance-card"><div><p className="card-kicker">TOTAL UANG SAYA</p><h2>{hideTotalBalance?"••••••••":money(totalBalance)}<button type="button" className="balance-visibility" aria-label={hideTotalBalance?"Tampilkan total uang":"Sembunyikan total uang"} onClick={()=>setHideTotalBalance(value=>!value)}>{hideTotalBalance?<Eye size={19}/>:<EyeOff size={19}/>}</button></h2><p className="balance-caption">Saldo rekening per {formatDate(monthEndDate)}</p></div><div className="balance-foot"><span>Masuk {money(income)} · Keluar {money(expense)}</span><span className="balance-period">PERIODE TERPILIH</span></div></section>
           <section className="allocation-grid">

@@ -40,7 +40,7 @@
 
 
 /* Finance AI assistant */
-.finance-bot-panel{position:relative;display:flex;flex-direction:column;width:100%;height:min(720px,calc(100dvh - 250px));min-height:520px;overflow:hidden;border:1px solid #303b49;border-radius:18px;background:#111821;box-shadow:0 18px 48px #0005}
+.content-bot{padding:0;min-height:0;height:100%;overflow:hidden}.finance-bot-panel{position:relative;display:flex;flex-direction:column;width:100%;height:calc(100dvh - 76px);min-height:0;overflow:hidden;border:0;border-radius:0;background:transparent;box-shadow:none}
 .finance-bot-header{display:flex;align-items:center;gap:11px;padding:15px 16px;border-bottom:1px solid var(--border);background:#151e29}
 .finance-bot-avatar,.finance-bot-welcome-icon{display:grid;place-items:center;flex-shrink:0;width:37px;height:37px;border-radius:12px;background:#1d3b34;color:var(--green)}
 .finance-bot-heading{min-width:0;flex:1}
@@ -86,7 +86,8 @@
 .finance-bot-attach:disabled,.finance-bot-send:disabled{opacity:.4;cursor:not-allowed}
 .finance-bot-footer{padding:8px 12px 11px;color:#768394;text-align:center;font-size:9px}
 @media(max-width:720px){
-  .finance-bot-panel{width:100%;height:calc(100dvh - 300px);min-height:480px;border-radius:14px}
+  .content-bot{padding:0 0 67px;height:calc(100dvh - 125px)}
+  .finance-bot-panel{width:100%;height:100%;min-height:0;border:0;border-radius:0;background:transparent;box-shadow:none}
   .finance-bot-header{padding-top:max(15px,env(safe-area-inset-top))}
   .finance-bot-messages{padding-bottom:18px}
   .finance-bot-composer{margin-bottom:0}
