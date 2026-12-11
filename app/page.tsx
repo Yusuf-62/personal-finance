@@ -13,8 +13,6 @@ type Section = "Home" | "Transaksi" | "Alokasi" | "Rekening" | "Finance AI";
 type FinanceData = { accounts:Account[]; transactions:Transaction[]; allocations:Allocation[] };
 type SyncStatus = "loading" | "synced" | "saving" | "offline";
 function isFinanceData(value:unknown):value is FinanceData { if(typeof value!=="object"||value===null)return false;const data=value as Partial<FinanceData>;return Array.isArray(data.accounts)&&Array.isArray(data.transactions)&&Array.isArray(data.allocations); }
-function mergeById<T extends {id:string}>(remote:T[],legacy:T[]):T[] { const ids=new Set(remote.map(item=>item.id));return [...remote,...legacy.filter(item=>!ids.has(item.id))]; }
-function mergeFinanceData(remote:FinanceData,legacy:FinanceData):FinanceData { return {accounts:mergeById(remote.accounts,legacy.accounts),transactions:mergeById(remote.transactions,legacy.transactions),allocations:mergeById(remote.allocations,legacy.allocations)}; }
 const nav: {label:Section; icon:typeof House}[] = [
   { label: "Home", icon: House },
   { label: "Transaksi", icon: ArrowLeftRight },
@@ -35,8 +33,6 @@ const monthOptions = Array.from({length:96},(_,index)=>{const date=new Date(new 
 const initialAccounts:Account[] = [];
 const initialTransactions:Transaction[] = [];
 const initialAllocations:Allocation[] = [];
-
-function readStore<T>(key:string, fallback:T):T { try { const value=localStorage.getItem(key); return value ? JSON.parse(value) as T : fallback; } catch { return fallback; } }
 
 export default function HomePage() {
   const [active,setActive]=useState<Section>("Home");
@@ -68,14 +64,7 @@ export default function HomePage() {
   useEffect(()=>{
     let cancelled=false;
     async function loadFinanceData(){
-      const localData:FinanceData={
-        transactions:readStore("finance.transactions",initialTransactions),
-        accounts:readStore("finance.accounts",initialAccounts),
-        allocations:readStore("finance.allocations",initialAllocations),
-      };
-      const hasLegacyData=["finance.transactions","finance.accounts","finance.allocations"].some(key=>localStorage.getItem(key)!==null);
-      let resolvedData=localData;
-      let resolvedStatus:SyncStatus="synced";
+      let resolvedData:FinanceData={accounts:[],transactions:[],allocations:[]};
       let updatedAt:string|undefined;
       try{
         const response=await fetch("/api/finance",{cache:"no-store"});
@@ -84,13 +73,6 @@ export default function HomePage() {
         if(isFinanceData(result.data)){
           resolvedData=result.data;
           updatedAt=result.updatedAt;
-        }else if(hasLegacyData){
-          try{
-            const saved=await fetch("/api/finance",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({data:localData})});
-            if(!saved.ok)throw new Error("Could not migrate local data");
-            const savedResult=await saved.json() as {updatedAt?:string};
-            updatedAt=savedResult.updatedAt;
-          }catch{resolvedStatus="offline";}
         }
         if(!cancelled){
           setTransactions(resolvedData.transactions);
@@ -100,13 +82,17 @@ export default function HomePage() {
           localStorage.setItem("finance.accounts",JSON.stringify(resolvedData.accounts));
           localStorage.setItem("finance.allocations",JSON.stringify(resolvedData.allocations));
           if(updatedAt)localStorage.setItem("finance.syncedAt",updatedAt);
-          setSyncStatus(resolvedStatus);
+          setSyncStatus("synced");
         }
       }catch{
         if(!cancelled){
-          setTransactions(localData.transactions);
-          setAccounts(localData.accounts);
-          setAllocations(localData.allocations);
+          setTransactions([]);
+          setAccounts([]);
+          setAllocations([]);
+          localStorage.setItem("finance.transactions","[]");
+          localStorage.setItem("finance.accounts","[]");
+          localStorage.setItem("finance.allocations","[]");
+          localStorage.removeItem("finance.syncedAt");
           setSyncStatus("offline");
         }
       }finally{
@@ -152,7 +138,7 @@ export default function HomePage() {
     const id=crypto.randomUUID();
     if(modal==="transaction")setTransactions(p=>[{id,title:title.trim(),category:category.trim()||"Lainnya",date,amount:value,type:kind,accountId},...p]);
     if(modal==="allocation")setAllocations(p=>[{id,name:title.trim(),amount:value,date,targetDate,type:allocationType,note:note.trim()},...p]);
-    if(modal==="account")setAccounts(p=>[{id,name:title.trim(),type:accountType,openingBalance:value,date},...p]);
+    if(modal==="account"){setAccounts(p=>[{id,name:title.trim(),type:accountType,openingBalance:value,date},...p]);setAccountId(current=>current||id);}
     const savedMessage=modal==="transaction"?"Transaksi berhasil disimpan":modal==="allocation"?"Alokasi berhasil disimpan":"Rekening berhasil ditambahkan";
     setTitle("");setCategory("");setAmount("");setDate(isoDate());setTargetDate("");setNote("");setModal(null);notify(savedMessage);
   }
