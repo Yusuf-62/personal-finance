@@ -72,7 +72,7 @@
 .finance-bot-confirm{flex:1;border:0;background:var(--green);color:#082019}
 .finance-bot-dismiss{border:1px solid #39483f;background:transparent;color:#b3c1b8}
 .finance-bot-draft-status{display:flex;align-items:center;gap:6px;color:#92c9ac;font-size:10px}
-.finance-bot-loading{display:flex;align-items:center;gap:7px;color:#aab5c2;font-size:11px}
+.finance-bot-loading{display:flex;align-items:center;gap:7px;color:#aab5c2;font-size:11px}.finance-bot-loading svg{flex-shrink:0;animation:sync-spin 1s linear infinite;transform-origin:center}
 .finance-bot-error{padding:8px 12px;color:#ff9ca5;font-size:11px}
 .finance-bot-attachment{display:flex;align-items:center;gap:8px;margin:0 12px;padding:8px 10px;border:1px solid #334254;border-radius:8px;color:#c8d4df;font-size:10px}
 .finance-bot-attachment span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
