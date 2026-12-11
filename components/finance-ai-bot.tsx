@@ -1,6 +1,6 @@
 "use client";
 
-import { ChangeEvent, FormEvent, useRef, useState } from "react";
+import { ChangeEvent, FormEvent, useEffect, useRef, useState } from "react";
 import { Bot, Check, ImagePlus, LoaderCircle, Send, X } from "lucide-react";
 import type { FinanceAiDraft, FinanceAiMessage } from "@/lib/finance-ai";
 
@@ -22,6 +22,15 @@ type ImageAttachment = {
 };
 
 const MAX_IMAGE_BYTES = 2_500_000;
+const CHAT_STORAGE_KEY = "finance-ai-chat:v1";
+const CHAT_HISTORY_TTL_MS = 30 * 60 * 1000;
+const MAX_STORED_MESSAGES = 50;
+
+type StoredChat = {
+  version: 1;
+  updatedAt: number;
+  messages: ChatMessage[];
+};
 
 function readFileAsBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -55,12 +64,80 @@ function todayLocal() {
 
 export default function FinanceAIBot({ accounts, onCreateTransaction }: Props) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [historyHydrated, setHistoryHydrated] = useState(false);
   const [message, setMessage] = useState("");
   const [attachment, setAttachment] = useState<ImageAttachment | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const fileInput = useRef<HTMLInputElement>(null);
   const scrollContainer = useRef<HTMLDivElement>(null);
+
+  // Restore this tab's chat when the Bot AI component mounts again after menu navigation.
+  useEffect(() => {
+    try {
+      const raw = window.sessionStorage.getItem(CHAT_STORAGE_KEY);
+      if (raw) {
+        const stored = JSON.parse(raw) as StoredChat;
+        const isValid =
+          stored?.version === 1 &&
+          typeof stored.updatedAt === "number" &&
+          Array.isArray(stored.messages);
+
+        if (isValid && Date.now() - stored.updatedAt <= CHAT_HISTORY_TTL_MS) {
+          const safeMessages = stored.messages.filter(
+            (item) =>
+              item &&
+              typeof item.id === "string" &&
+              (item.role === "user" || item.role === "model") &&
+              typeof item.content === "string",
+          );
+          setMessages(safeMessages.slice(-MAX_STORED_MESSAGES));
+        } else {
+          window.sessionStorage.removeItem(CHAT_STORAGE_KEY);
+        }
+      }
+    } catch {
+      // Storage can be unavailable or contain malformed data; start with an empty chat.
+      try {
+        window.sessionStorage.removeItem(CHAT_STORAGE_KEY);
+      } catch {
+        // Ignore storage access errors and keep the chat usable in memory.
+      }
+    } finally {
+      setHistoryHydrated(true);
+    }
+  }, []);
+
+  // Save only text and draft metadata; image bytes and attachments are intentionally excluded.
+  useEffect(() => {
+    if (!historyHydrated) return;
+
+    try {
+      if (messages.length === 0) {
+        window.sessionStorage.removeItem(CHAT_STORAGE_KEY);
+        return;
+      }
+
+      const stored: StoredChat = {
+        version: 1,
+        updatedAt: Date.now(),
+        messages: messages.slice(-MAX_STORED_MESSAGES),
+      };
+      window.sessionStorage.setItem(CHAT_STORAGE_KEY, JSON.stringify(stored));
+    } catch {
+      // Quota/private-mode errors must not block sending or viewing messages.
+    }
+  }, [historyHydrated, messages]);
+
+  useEffect(() => {
+    if (!historyHydrated || messages.length === 0) return;
+    requestAnimationFrame(() => {
+      scrollContainer.current?.scrollTo({
+        top: scrollContainer.current.scrollHeight,
+        behavior: "auto",
+      });
+    });
+  }, [historyHydrated, messages.length]);
 
   function addMessage(item: ChatMessage) {
     setMessages((current) => [...current, item]);
