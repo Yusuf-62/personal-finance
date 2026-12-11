@@ -1,0 +1,264 @@
+"use client";
+
+import { ChangeEvent, FormEvent, useRef, useState } from "react";
+import { Bot, Check, ImagePlus, LoaderCircle, Send, X } from "lucide-react";
+import type { FinanceAiDraft, FinanceAiMessage } from "@/lib/finance-ai";
+
+type AccountOption = { id: string; name: string; type: string };
+type ChatMessage = FinanceAiMessage & {
+  id: string;
+  draft?: FinanceAiDraft | null;
+  draftStatus?: "pending" | "saved" | "dismissed";
+};
+
+type Props = {
+  accounts: AccountOption[];
+  onCreateTransaction: (draft: FinanceAiDraft) => void;
+};
+
+type ImageAttachment = {
+  file: File;
+  data: string;
+};
+
+const MAX_IMAGE_BYTES = 2_500_000;
+
+function readFileAsBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("Gambar tidak dapat dibaca."));
+    reader.onload = () => {
+      const result = reader.result;
+      if (typeof result !== "string") {
+        reject(new Error("Format gambar tidak valid."));
+        return;
+      }
+      resolve(result.split(",")[1] ?? "");
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+function formatMoney(value: number) {
+  return new Intl.NumberFormat("id-ID", {
+    style: "currency",
+    currency: "IDR",
+    maximumFractionDigits: 0,
+  }).format(value);
+}
+
+function todayLocal() {
+  const now = new Date();
+  const local = new Date(now.getTime() - now.getTimezoneOffset() * 60_000);
+  return local.toISOString().slice(0, 10);
+}
+
+export default function FinanceAIBot({ accounts, onCreateTransaction }: Props) {
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [message, setMessage] = useState("");
+  const [attachment, setAttachment] = useState<ImageAttachment | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const fileInput = useRef<HTMLInputElement>(null);
+  const scrollContainer = useRef<HTMLDivElement>(null);
+
+  function addMessage(item: ChatMessage) {
+    setMessages((current) => [...current, item]);
+    requestAnimationFrame(() => {
+      scrollContainer.current?.scrollTo({
+        top: scrollContainer.current.scrollHeight,
+        behavior: "smooth",
+      });
+    });
+  }
+
+  async function chooseImage(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    setError("");
+    if (!file) return;
+
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+      setError("Gunakan gambar JPG, PNG, atau WebP.");
+      return;
+    }
+    if (file.size > MAX_IMAGE_BYTES) {
+      setError("Ukuran gambar maksimal 2,5 MB.");
+      return;
+    }
+
+    try {
+      const data = await readFileAsBase64(file);
+      setAttachment({ file, data });
+    } catch {
+      setError("Gambar tidak dapat dibaca. Coba pilih file lain.");
+    }
+  }
+
+  async function sendMessage(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const text = message.trim();
+    if ((!text && !attachment) || loading) return;
+
+    const userText = text || "Tolong analisis bukti transaksi pada gambar ini.";
+    const history = messages.slice(-10).map((item) => ({
+      role: item.role,
+      content: item.draft
+        ? item.content + "\n[Draft transaksi sebelumnya: " + JSON.stringify(item.draft) + "]"
+        : item.content,
+    }));
+    const userMessage: ChatMessage = {
+      id: crypto.randomUUID(),
+      role: "user",
+      content: attachment ? userText + " [Lampiran: " + attachment.file.name + "]" : userText,
+    };
+
+    addMessage(userMessage);
+    setMessage("");
+    setError("");
+    setLoading(true);
+
+    try {
+      const response = await fetch("/api/ai/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          message: userText,
+          history,
+          today: todayLocal(),
+          image: attachment
+            ? { mimeType: attachment.file.type, data: attachment.data }
+            : undefined,
+        }),
+      });
+      const result = await response.json() as {
+        reply?: string;
+        transactionDraft?: FinanceAiDraft | null;
+        error?: string;
+      };
+
+      if (!response.ok || !result.reply) {
+        throw new Error(result.error || "Pesan belum dapat diproses.");
+      }
+
+      addMessage({
+        id: crypto.randomUUID(),
+        role: "model",
+        content: result.reply,
+        draft: result.transactionDraft ?? null,
+        draftStatus: result.transactionDraft ? "pending" : undefined,
+      });
+      setAttachment(null);
+    } catch (sendError) {
+      setError(sendError instanceof Error ? sendError.message : "Terjadi kesalahan.");
+      setMessages((current) => current.filter((item) => item.id !== userMessage.id));
+      setMessage(text);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function confirmDraft(messageId: string, draft: FinanceAiDraft) {
+    onCreateTransaction(draft);
+    setMessages((current) => current.map((item) =>
+      item.id === messageId ? { ...item, draftStatus: "saved" } : item,
+    ));
+  }
+
+  function dismissDraft(messageId: string) {
+    setMessages((current) => current.map((item) =>
+      item.id === messageId ? { ...item, draftStatus: "dismissed" } : item,
+    ));
+  }
+
+  return (
+    <section className="finance-bot-panel" aria-label="Finance AI Assistant">
+          <header className="finance-bot-header">
+            <div className="finance-bot-avatar"><Bot size={20} /></div>
+            <div className="finance-bot-heading">
+              <strong>Finance Assistant</strong>
+              <span>Asisten keuangan pribadi</span>
+            </div>
+          </header>
+
+          <div className="finance-bot-privacy">
+            Pesan dan gambar diproses oleh Gemini. Jangan kirim PIN, OTP, password, atau nomor rekening lengkap.
+          </div>
+
+          <div className="finance-bot-messages" ref={scrollContainer} aria-live="polite">
+            {messages.length === 0 && (
+              <div className="finance-bot-welcome">
+                <div className="finance-bot-welcome-icon"><Bot size={24} /></div>
+                <strong>Halo, ada yang bisa saya bantu?</strong>
+                <p>Saya bisa membantu mencatat transaksi dari chat, screenshot mutasi, atau struk belanja.</p>
+                <div className="finance-bot-examples">
+                  <button type="button" onClick={() => setMessage("Catat pengeluaran makan siang Rp35.000 hari ini.")}>Catat pengeluaran</button>
+                  <button type="button" onClick={() => setMessage("Bantu analisis pengeluaran saya.")}>Analisis pengeluaran</button>
+                </div>
+              </div>
+            )}
+
+            {messages.map((item) => (
+              <article key={item.id} className={"finance-bot-message " + item.role}>
+                <div className="finance-bot-bubble">{item.content}</div>
+                {item.draft && item.draftStatus === "pending" && (
+                  <div className="finance-bot-draft">
+                    <div className="finance-bot-draft-title">Periksa draft transaksi</div>
+                    <div className="finance-bot-draft-row"><span>Keterangan</span><strong>{item.draft.title}</strong></div>
+                    <div className="finance-bot-draft-row"><span>Jenis</span><strong>{item.draft.type === "income" ? "Pemasukan" : "Pengeluaran"}</strong></div>
+                    <div className="finance-bot-draft-row"><span>Kategori</span><strong>{item.draft.category}</strong></div>
+                    <div className="finance-bot-draft-row"><span>Tanggal</span><strong>{item.draft.date}</strong></div>
+                    <div className="finance-bot-draft-row"><span>Rekening</span><strong>{accounts.find((account) => account.id === item.draft?.accountId)?.name ?? "Rekening tidak ditemukan"}</strong></div>
+                    <div className="finance-bot-draft-amount">{formatMoney(item.draft.amount)}</div>
+                    <div className="finance-bot-draft-actions">
+                      <button type="button" className="finance-bot-confirm" onClick={() => confirmDraft(item.id, item.draft!)}><Check size={15} /> Simpan transaksi</button>
+                      <button type="button" className="finance-bot-dismiss" onClick={() => dismissDraft(item.id)}>Abaikan</button>
+                    </div>
+                  </div>
+                )}
+                {item.draftStatus === "saved" && <div className="finance-bot-draft-status"><Check size={14} /> Ditambahkan ke daftar transaksi</div>}
+                {item.draftStatus === "dismissed" && <div className="finance-bot-draft-status">Draft diabaikan</div>}
+              </article>
+            ))}
+
+            {loading && <div className="finance-bot-loading"><LoaderCircle size={15} /> Sedang menganalisis...</div>}
+          </div>
+
+          {error && <div className="finance-bot-error" role="alert">{error}</div>}
+
+          {attachment && (
+            <div className="finance-bot-attachment">
+              <ImagePlus size={15} />
+              <span>{attachment.file.name}</span>
+              <button type="button" onClick={() => setAttachment(null)} aria-label="Hapus lampiran"><X size={14} /></button>
+            </div>
+          )}
+
+          <form className="finance-bot-composer" onSubmit={sendMessage}>
+            <input
+              ref={fileInput}
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              hidden
+              onChange={chooseImage}
+            />
+            <button type="button" className="finance-bot-attach" onClick={() => fileInput.current?.click()} aria-label="Lampirkan gambar" disabled={loading}>
+              <ImagePlus size={19} />
+            </button>
+            <textarea
+              value={message}
+              onChange={(event) => setMessage(event.target.value)}
+              placeholder="Tulis pesan..."
+              rows={1}
+              maxLength={3000}
+              aria-label="Pesan untuk Finance Assistant"
+              disabled={loading}
+            />
+            <button type="submit" className="finance-bot-send" aria-label="Kirim pesan" disabled={loading || (!message.trim() && !attachment)}>
+              {loading ? <LoaderCircle size={17} className="sync-spinner" /> : <Send size={17} />}
+            </button>
+          </form>
+          <div className="finance-bot-footer">AI dapat keliru. Periksa nominal dan rekening sebelum menyimpan.</div>
+    </section>
+  );
+}

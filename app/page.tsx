@@ -1,23 +1,24 @@
 "use client";
 
 import Image from "next/image";
+import FinanceAIBot from "@/components/finance-ai-bot";
+import type { FinanceAiDraft } from "@/lib/finance-ai";
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
-import { AlertCircle, ArrowDownLeft, ArrowLeftRight, ArrowUpRight, CalendarDays, CheckCircle2, ChevronDown, Cloud, CloudOff, Eye, EyeOff, House, Landmark, LoaderCircle, PiggyBank, Plus, Search, X, Trash2 } from "lucide-react";
+import { AlertCircle, ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Bot, CalendarDays, CheckCircle2, ChevronDown, Cloud, CloudOff, Eye, EyeOff, House, Landmark, LoaderCircle, PiggyBank, Plus, Search, X, Trash2 } from "lucide-react";
 
 type Transaction = { id: string; title: string; category: string; date: string; amount: number; type: "income" | "expense"; accountId: string };
 type Account = { id: string; name: string; type: string; openingBalance: number; date: string };
 type Allocation = { id: string; name: string; amount: number; date: string; targetDate: string; type: "mine" | "planned"; note: string };
-type Section = "Home" | "Transaksi" | "Alokasi" | "Rekening";
+type Section = "Home" | "Transaksi" | "Alokasi" | "Rekening" | "Finance AI";
 type FinanceData = { accounts:Account[]; transactions:Transaction[]; allocations:Allocation[] };
 type SyncStatus = "loading" | "synced" | "saving" | "offline";
 function isFinanceData(value:unknown):value is FinanceData { if(typeof value!=="object"||value===null)return false;const data=value as Partial<FinanceData>;return Array.isArray(data.accounts)&&Array.isArray(data.transactions)&&Array.isArray(data.allocations); }
-function mergeById<T extends {id:string}>(remote:T[],legacy:T[]):T[] { const ids=new Set(remote.map(item=>item.id));return [...remote,...legacy.filter(item=>!ids.has(item.id))]; }
-function mergeFinanceData(remote:FinanceData,legacy:FinanceData):FinanceData { return {accounts:mergeById(remote.accounts,legacy.accounts),transactions:mergeById(remote.transactions,legacy.transactions),allocations:mergeById(remote.allocations,legacy.allocations)}; }
 const nav: {label:Section; icon:typeof House}[] = [
   { label: "Home", icon: House },
   { label: "Transaksi", icon: ArrowLeftRight },
   { label: "Alokasi", icon: PiggyBank },
   { label: "Rekening", icon: Landmark },
+  { label: "Finance AI", icon: Bot },
 ];
 const money = (n:number) => new Intl.NumberFormat("id-ID", {style:"currency",currency:"IDR",maximumFractionDigits:0}).format(n);
 const formatAmountInput = (value:string) => { const digits=value.replace(/\D/g,""); return digits ? Number(digits).toLocaleString("id-ID") : ""; };
@@ -29,22 +30,9 @@ const formatMonth = (value:string,month:"short"|"long"="long") => new Intl.DateT
 const endOfMonth = (value:string) => { const [year,month]=value.split("-").map(Number); return `${value}-${String(new Date(Date.UTC(year,month,0)).getUTCDate()).padStart(2,"0")}`; };
 const monthOptions = Array.from({length:96},(_,index)=>{const date=new Date(new Date().getFullYear(),new Date().getMonth()-60+index,1);const value=`${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,"0")}`;return {value,label:formatMonth(value,"short")};});
 
-const initialAccounts:Account[] = [
-  {id:"bank-utama",name:"Bank utama",type:"Bank",openingBalance:8500000,date:isoDate()},
-  {id:"ewallet",name:"E-Wallet",type:"Dompet digital",openingBalance:2500000,date:isoDate()},
-  {id:"tunai",name:"Uang tunai",type:"Tunai",openingBalance:1500000,date:isoDate()},
-];
-const initialTransactions:Transaction[] = [
-  {id:"tx1",title:"Gaji bulanan",category:"Gaji",date:isoDate(),amount:7500000,type:"income",accountId:"bank-utama"},
-  {id:"tx2",title:"Makan siang",category:"Makanan",date:isoDate(),amount:35000,type:"expense",accountId:"ewallet"},
-  {id:"tx3",title:"Belanja kebutuhan",category:"Belanja",date:isoDate(),amount:250000,type:"expense",accountId:"bank-utama"},
-];
-const initialAllocations:Allocation[] = [
-  {id:"al1",name:"Tabungan",amount:1000000,date:isoDate(),targetDate:"",type:"mine",note:""},
-  {id:"al2",name:"Dana darurat",amount:2000000,date:isoDate(),targetDate:"",type:"planned",note:"Target dana darurat"},
-];
-
-function readStore<T>(key:string, fallback:T):T { try { const value=localStorage.getItem(key); return value ? JSON.parse(value) as T : fallback; } catch { return fallback; } }
+const initialAccounts:Account[] = [];
+const initialTransactions:Transaction[] = [];
+const initialAllocations:Allocation[] = [];
 
 export default function HomePage() {
   const [active,setActive]=useState<Section>("Home");
@@ -60,7 +48,7 @@ export default function HomePage() {
   const [modal,setModal]=useState<"transaction"|"allocation"|"account"|null>(null);
   const [title,setTitle]=useState(""); const [category,setCategory]=useState(""); const [amount,setAmount]=useState("");
   const [date,setDate]=useState(isoDate()); const [kind,setKind]=useState<"income"|"expense">("expense");
-  const [accountId,setAccountId]=useState(initialAccounts[0].id);
+  const [accountId,setAccountId]=useState("");
   const [allocationType,setAllocationType]=useState<"mine"|"planned">("mine"); const [targetDate,setTargetDate]=useState(""); const [note,setNote]=useState("");
   const [accountType,setAccountType]=useState("Bank");
   const [toast,setToast]=useState<{message:string;tone:"success"|"error"}|null>(null);
@@ -76,14 +64,7 @@ export default function HomePage() {
   useEffect(()=>{
     let cancelled=false;
     async function loadFinanceData(){
-      const localData:FinanceData={
-        transactions:readStore("finance.transactions",initialTransactions),
-        accounts:readStore("finance.accounts",initialAccounts),
-        allocations:readStore("finance.allocations",initialAllocations),
-      };
-      const hasLegacyData=["finance.transactions","finance.accounts","finance.allocations"].some(key=>localStorage.getItem(key)!==null);
-      let resolvedData=localData;
-      let resolvedStatus:SyncStatus="synced";
+      let resolvedData:FinanceData={accounts:[],transactions:[],allocations:[]};
       let updatedAt:string|undefined;
       try{
         const response=await fetch("/api/finance",{cache:"no-store"});
@@ -92,26 +73,6 @@ export default function HomePage() {
         if(isFinanceData(result.data)){
           resolvedData=result.data;
           updatedAt=result.updatedAt;
-          const hasLegacySyncMarker=localStorage.getItem("finance.syncedAt")!==null;
-          if(hasLegacyData&&!hasLegacySyncMarker){
-            const merged=mergeFinanceData(result.data,localData);
-            if(JSON.stringify(merged)!==JSON.stringify(result.data)){
-              resolvedData=merged;
-              try{
-                const saved=await fetch("/api/finance",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({data:merged})});
-                if(!saved.ok)throw new Error("Could not migrate local data");
-                const savedResult=await saved.json() as {updatedAt?:string};
-                updatedAt=savedResult.updatedAt;
-              }catch{resolvedStatus="offline";}
-            }
-          }
-        }else if(hasLegacyData){
-          try{
-            const saved=await fetch("/api/finance",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({data:localData})});
-            if(!saved.ok)throw new Error("Could not migrate local data");
-            const savedResult=await saved.json() as {updatedAt?:string};
-            updatedAt=savedResult.updatedAt;
-          }catch{resolvedStatus="offline";}
         }
         if(!cancelled){
           setTransactions(resolvedData.transactions);
@@ -121,13 +82,17 @@ export default function HomePage() {
           localStorage.setItem("finance.accounts",JSON.stringify(resolvedData.accounts));
           localStorage.setItem("finance.allocations",JSON.stringify(resolvedData.allocations));
           if(updatedAt)localStorage.setItem("finance.syncedAt",updatedAt);
-          setSyncStatus(resolvedStatus);
+          setSyncStatus("synced");
         }
       }catch{
         if(!cancelled){
-          setTransactions(localData.transactions);
-          setAccounts(localData.accounts);
-          setAllocations(localData.allocations);
+          setTransactions([]);
+          setAccounts([]);
+          setAllocations([]);
+          localStorage.setItem("finance.transactions","[]");
+          localStorage.setItem("finance.accounts","[]");
+          localStorage.setItem("finance.allocations","[]");
+          localStorage.removeItem("finance.syncedAt");
           setSyncStatus("offline");
         }
       }finally{
@@ -169,11 +134,11 @@ export default function HomePage() {
   const accountName=(id:string)=>accounts.find(a=>a.id===id)?.name??"Rekening dihapus";
 
   function submit(event:FormEvent<HTMLFormElement>) {
-    event.preventDefault();const value=parseAmountInput(amount);if(!title.trim()||!Number.isSafeInteger(value)||value<=0)return;
+    event.preventDefault();const value=parseAmountInput(amount);if(modal==="transaction"&&accounts.length===0){notify("Tambahkan rekening terlebih dahulu sebelum mencatat transaksi.","error");return;}if(!title.trim()||!Number.isSafeInteger(value)||value<=0)return;
     const id=crypto.randomUUID();
     if(modal==="transaction")setTransactions(p=>[{id,title:title.trim(),category:category.trim()||"Lainnya",date,amount:value,type:kind,accountId},...p]);
     if(modal==="allocation")setAllocations(p=>[{id,name:title.trim(),amount:value,date,targetDate,type:allocationType,note:note.trim()},...p]);
-    if(modal==="account")setAccounts(p=>[{id,name:title.trim(),type:accountType,openingBalance:value,date},...p]);
+    if(modal==="account"){setAccounts(p=>[{id,name:title.trim(),type:accountType,openingBalance:value,date},...p]);setAccountId(current=>current||id);}
     const savedMessage=modal==="transaction"?"Transaksi berhasil disimpan":modal==="allocation"?"Alokasi berhasil disimpan":"Rekening berhasil ditambahkan";
     setTitle("");setCategory("");setAmount("");setDate(isoDate());setTargetDate("");setNote("");setModal(null);notify(savedMessage);
   }
@@ -181,6 +146,16 @@ export default function HomePage() {
   const removeAllocation=(id:string)=>{const item=allocations.find(x=>x.id===id);setAllocations(p=>p.filter(x=>x.id!==id));if(item)notify("Alokasi berhasil dihapus");};
   const removeAccount=(id:string)=>{const account=accounts.find(x=>x.id===id);if(account)setAccountToDelete(account);};
   const confirmRemoveAccount=()=>{const account=accountToDelete;if(!account)return;setAccounts(p=>p.filter(x=>x.id!==account.id));setAccountId(current=>current===account.id?(accounts.find(x=>x.id!==account.id)?.id??""):current);setAccountToDelete(null);notify(`Rekening ${account.name} dihapus`);};
+
+  function addBotTransaction(draft: FinanceAiDraft) {
+    if (!Number.isSafeInteger(draft.amount) || draft.amount <= 0 || !accounts.some((account) => account.id === draft.accountId)) {
+      notify("Draft transaksi tidak valid. Periksa kembali rekening dan nominal.", "error");
+      return;
+    }
+    const id = crypto.randomUUID();
+    setTransactions((current) => [{ id, ...draft }, ...current]);
+    notify("Transaksi ditambahkan dari Finance Assistant.");
+  }
 
   const heading=active==="Home"?"Ringkasan keuangan":active;
   if(!ready)return <main className="app-shell app-loading"><div className="app-loading-card"><Image src="/icons/finance-app.svg" alt="" width={48} height={48} unoptimized/><strong>Menghubungkan data keuangan…</strong><span>Memuat simpanan Anda</span></div></main>;
@@ -197,8 +172,10 @@ export default function HomePage() {
       </div></header>
       <div className="content">
         <div className="page-heading"><div><p className="eyebrow">PERSONAL FINANCE</p><h1>{heading}</h1><p className="muted">Periode {formatMonth(selectedMonth)}</p></div>
-          <button className="primary-button" onClick={()=>setModal(active==="Transaksi"||active==="Home"?"transaction":active==="Alokasi"?"allocation":"account")}><Plus size={17}/> Tambah {active==="Transaksi"||active==="Home"?"transaksi":active==="Alokasi"?"alokasi":"rekening"}</button>
+          {active!=="Finance AI"&&<button className="primary-button" onClick={()=>setModal(active==="Transaksi"||active==="Home"?"transaction":active==="Alokasi"?"allocation":"account")}><Plus size={17}/> Tambah {active==="Transaksi"||active==="Home"?"transaksi":active==="Alokasi"?"alokasi":"rekening"}</button>}
         </div>
+
+        {active==="Finance AI"&&<FinanceAIBot accounts={accounts.map(({ id, name, type }) => ({ id, name, type }))} onCreateTransaction={addBotTransaction} />}
 
         {active==="Home"&&<><section className="balance-card"><div><p className="card-kicker">TOTAL UANG SAYA</p><h2>{hideTotalBalance?"••••••••":money(totalBalance)}<button type="button" className="balance-visibility" aria-label={hideTotalBalance?"Tampilkan total uang":"Sembunyikan total uang"} onClick={()=>setHideTotalBalance(value=>!value)}>{hideTotalBalance?<Eye size={19}/>:<EyeOff size={19}/>}</button></h2><p className="balance-caption">Saldo rekening per {formatDate(monthEndDate)}</p></div><div className="balance-foot"><span>Masuk {money(income)} · Keluar {money(expense)}</span><span className="balance-period">PERIODE TERPILIH</span></div></section>
           <section className="allocation-grid">
