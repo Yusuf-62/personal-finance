@@ -196,7 +196,12 @@ export default function FinanceAIBot({ accounts, onCreateTransaction }: Props) {
     setLoading(true);
 
     try {
-      const response = await fetch("/api/ai/chat", {
+      const controller = new AbortController();
+      const requestTimeout = window.setTimeout(() => controller.abort(), 60_000);
+      let response: Response;
+      try {
+        response = await fetch("/api/ai/chat", {
+        signal: controller.signal,
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -207,7 +212,15 @@ export default function FinanceAIBot({ accounts, onCreateTransaction }: Props) {
             ? { mimeType: attachment.file.type, data: attachment.data }
             : undefined,
         }),
-      });
+        });
+      } catch (requestError) {
+        if (requestError instanceof DOMException && requestError.name === "AbortError") {
+          throw new Error("Analisis memerlukan waktu terlalu lama (lebih dari 60 detik). Coba gambar yang lebih jelas atau ukuran lebih kecil.");
+        }
+        throw requestError;
+      } finally {
+        window.clearTimeout(requestTimeout);
+      }
       const result = await response.json() as {
         reply?: string;
         transactionDraft?: FinanceAiDraft | null;
@@ -298,7 +311,7 @@ export default function FinanceAIBot({ accounts, onCreateTransaction }: Props) {
               </article>
             ))}
 
-            {loading && <div className="finance-bot-loading"><LoaderCircle size={15} /> Sedang menganalisis...</div>}
+            {loading && <div className="finance-bot-loading"><LoaderCircle size={15} className="sync-spinner" /> {attachment ? "Sedang membaca gambar dan menganalisis transaksi..." : "Sedang menganalisis..."}</div>}
           </div>
 
           {error && <div className="finance-bot-error" role="alert">{error}</div>}
