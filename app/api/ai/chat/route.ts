@@ -210,6 +210,12 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Jawaban AI belum dapat diproses. Silakan coba lagi." }, { status: 502 });
     }
 
+    const rawCandidate = parsed as Record<string, unknown>;
+    const hadDraft = rawCandidate.transactionDraft !== null && rawCandidate.transactionDraft !== undefined;
+    if (hadDraft && !result.transactionDraft) {
+      result.reply += " Saya belum dapat membuat draft karena ada detail yang belum valid atau rekening belum cocok. Belum ada transaksi yang disimpan.";
+    }
+
     return NextResponse.json(result, {
       headers: { "Cache-Control": "private, no-store" },
     });
