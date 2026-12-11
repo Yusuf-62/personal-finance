@@ -28,50 +28,44 @@ export function parseFinanceAiReply(
     return null;
   }
 
+  const reply = candidate.reply.slice(0, 1200);
   const rawDraft = candidate.transactionDraft;
   if (rawDraft === null || rawDraft === undefined) {
-    return { reply: candidate.reply.slice(0, 1200), transactionDraft: null };
+    return { reply, transactionDraft: null };
   }
-
   if (typeof rawDraft !== "object") {
-    return { reply: candidate.reply.slice(0, 1200), transactionDraft: null };
+    return { reply, transactionDraft: null };
   }
 
   const draft = rawDraft as Record<string, unknown>;
+  const title = typeof draft.title === "string" ? draft.title.trim() : "";
+  const category = typeof draft.category === "string" ? draft.category.trim() : "";
+  const date = typeof draft.date === "string" ? draft.date : "";
+  const amount = typeof draft.amount === "number" ? draft.amount : Number.NaN;
+  const type = draft.type;
+  const accountId = typeof draft.accountId === "string" ? draft.accountId : "";
+
   const validDate =
-    typeof draft.date === "string" &&
-    /^\d{4}-\d{2}-\d{2}$/.test(draft.date) &&
-    !Number.isNaN(Date.parse(`${draft.date}T00:00:00.000Z`)) &&
-    new Date(`${draft.date}T00:00:00.000Z`).toISOString().slice(0, 10) === draft.date;
+    /^\d{4}-\d{2}-\d{2}$/.test(date) &&
+    !Number.isNaN(Date.parse(`${date}T00:00:00.000Z`)) &&
+    new Date(`${date}T00:00:00.000Z`).toISOString().slice(0, 10) === date;
 
-  const validDraft =
-    typeof draft.title === "string" &&
-    draft.title.trim().length > 0 &&
-    draft.title.length <= 120 &&
-    typeof draft.category === "string" &&
-    draft.category.trim().length > 0 &&
-    draft.category.length <= 80 &&
-    validDate &&
-    typeof draft.amount === "number" &&
-    Number.isSafeInteger(draft.amount) &&
-    draft.amount > 0 &&
-    (draft.type === "income" || draft.type === "expense") &&
-    typeof draft.accountId === "string" &&
-    validAccountIds.has(draft.accountId);
-
-  if (!validDraft) {
-    return { reply: candidate.reply.slice(0, 1200), transactionDraft: null };
+  if (
+    !title ||
+    title.length > 120 ||
+    !category ||
+    category.length > 80 ||
+    !validDate ||
+    !Number.isSafeInteger(amount) ||
+    amount <= 0 ||
+    (type !== "income" && type !== "expense") ||
+    !validAccountIds.has(accountId)
+  ) {
+    return { reply, transactionDraft: null };
   }
 
   return {
-    reply: candidate.reply.slice(0, 1200),
-    transactionDraft: {
-      title: draft.title.trim(),
-      category: draft.category.trim(),
-      date: draft.date,
-      amount: draft.amount,
-      type: draft.type,
-      accountId: draft.accountId,
-    },
+    reply,
+    transactionDraft: { title, category, date, amount, type, accountId },
   };
 }
